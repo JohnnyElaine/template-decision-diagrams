@@ -32,11 +32,11 @@ class TDD:
 				return c # return only child
 			else: # otherwise add a new node
 				return self.add_node(label,children)
-	
+
 	# find isomorphic diagrams and turn biggest one into a template
 	# TODO: for now, simply assume matching branches (0,1,2,...)
 	def iso2template(self, gthresh = 10):
-		# safe constraints of node_ids, do not include actions, since they would have been merged already 
+		# safe constraints of node_ids, do not include actions, since they would have been merged already
 		constr = { node_id : get_constraint(n.label) for node_id,n in self.node_store.items() if isinstance(get_constraint(n.label), tuple) }
 		# make a dict with (node_id, [node_id0,...,node_idk])
 		sons = { node_id : [ ni.id for ni in n.children.values() ] for node_id,n in self.node_store.items() if len(n.children.values()) > 0 }
@@ -79,7 +79,7 @@ class TDD:
 					(niso,miso) = find_max_iso(n,m)
 					if len(niso) > 1:
 						candidates[n].append((niso,miso))
-						
+
 				# calculate gain
 				if len(candidates[n])>0:
 					# print(candidates[n])
@@ -143,7 +143,7 @@ class TDD:
 			else: # if existing template, then remove old nodes in the node store
 				for nid in nodelist[1:]:
 					self.node_store.pop(nid)
-			
+
 			# set new children of root node
 			root.children = leafdict
 
@@ -186,7 +186,7 @@ class TDD:
 					v |= newv
 				return (c, s, v)
 		return count_rec(node, set())
-	
+
 	def to_dot(self, node, outputf, collapse=True):
 		def gendot_rec(pnode, visited=set()):
 			t = ""
@@ -214,12 +214,12 @@ class TDD:
 						(newt, newv) = gendot_rec(n, v)
 						t += newt
 						v |= newv
-				
+
 			return (t, {pnode} | v)
 
 		s = 'digraph G {\n'
-		s += gendot_rec(node)[0] 
-		
+		s += gendot_rec(node)[0]
+
 		for (i,nt) in self.template_store.items():
 			s += f't{i} [label="template {i}",shape=diamond];\n'
 			s += f't{i} -> {nt.id} [style=dashed];\n'
@@ -239,7 +239,7 @@ class DNode:
 
 	def is_leaf(self):
 		return not self.children
-	
+
 	def is_template(self):
 		if self.template_id == None:
 			return False
@@ -290,6 +290,10 @@ def open_dot(name):
 
 ################## Main Program ##################
 
+# output directory for all generated artifacts
+OUTPUT_DIR = "out"
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
 # Create the parser
 parser = argparse.ArgumentParser(description='Template DDs for dtControl')
 
@@ -314,13 +318,19 @@ else: # otherwise only one experiment
 	experiments = [args.dataset]
 
 ename = args.dataset.split('.')[0]
-outfile = open(f'results_{ename}.txt', "w")
+outfile = open(os.path.join(OUTPUT_DIR, f'results_{ename}.txt'), "w")
 outfile.write(f"experiment\tDT\tDT inner\tDD\tDD inner\tfactor(DD)\tfactor(DD) inner\n")
 
 for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 	print(f"------------- Starting experiment {experiment} ---------------")
 	# currently timeout of 3 days
-	suite = BenchmarkSuite(timeout=3 * 24 * 3600, save_folder='saved_classifiers', output_type='dot', benchmark_file='benchmark', rerun=True)
+	suite = BenchmarkSuite(
+        timeout=3 * 24 * 3600,
+        save_folder=os.path.join(OUTPUT_DIR, 'saved_classifiers'),
+        output_type='dot',
+        benchmark_file=os.path.join(OUTPUT_DIR, 'benchmark'),
+        rerun=True,
+	)
 	suite.add_datasets(['dtcontrol/examples/prism', 'dtcontrol/examples/storm', 'dtcontrol/examples/cps', 'examples/tdd'], include=[experiment])
 	outfile.write(f"{experiment}\t")
 
@@ -363,15 +373,17 @@ for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 		outfile.write(f"{allncount}\t{ncount}\n")
 
 		name = f"decision_trees/Entropy/{experiment}/Entropy"
+		dd_name = os.path.join(OUTPUT_DIR, name + "_dd")
 		if args.tdddot:
-			tdd.to_dot(root, f"{name}_dd.dot")
-			open_dot(name+"_dd")
+			os.makedirs(os.path.dirname(dd_name), exist_ok=True)
+			tdd.to_dot(root, f"{dd_name}.dot")
+			open_dot(dd_name)
 
 		if args.dtdot:
 			open_dot(name)
-	else:
-		outfile.write("-\n")
-		print(f"{experiment} not found")
+		else:
+			outfile.write("-\n")
+			print(f"{experiment} not found")
 
 	time_end = time.perf_counter()
 
