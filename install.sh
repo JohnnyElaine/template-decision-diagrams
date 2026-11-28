@@ -1,9 +1,11 @@
 # Artifact installation script
-# Template Decision Diagrams
+# Template Decision Diagrams (uv version)
 
 # clone dtControl
 git clone https://gitlab.com/live-lab/software/dtcontrol.git
-pip install -r requirements.txt
+
+# Install dependencies from pyproject.toml / uv.lock into the project environment
+uv sync
 
 # put tdd.py in place
 cp tdd.py dtcontrol/
