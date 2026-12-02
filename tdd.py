@@ -279,7 +279,7 @@ def get_constraint(pname):
 
 # open the PDF of a generated DOT file
 def open_dot(name):
-	os.system(f"dot -Tpdf {name}.dot > {name}.pdf")
+	os.system(f"dot -Tpdf {name}.dot -o {name}.pdf")
 
 	if platform.system() == 'Darwin':       # macOS
 		subprocess.call(('open', f"{name}.pdf"))
@@ -292,6 +292,7 @@ def open_dot(name):
 
 # output directory for all generated artifacts
 OUTPUT_DIR = "out"
+TREE_DIR = os.path.join(OUTPUT_DIR, "decision_trees")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Create the parser
@@ -325,11 +326,12 @@ for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 	print(f"------------- Starting experiment {experiment} ---------------")
 	# currently timeout of 3 days
 	suite = BenchmarkSuite(
-        timeout=3 * 24 * 3600,
-        save_folder=os.path.join(OUTPUT_DIR, 'saved_classifiers'),
-        output_type='dot',
-        benchmark_file=os.path.join(OUTPUT_DIR, 'benchmark'),
-        rerun=True,
+	    timeout=3 * 24 * 3600,
+	    output_folder=TREE_DIR,
+	    save_folder=os.path.join(OUTPUT_DIR, 'saved_classifiers'),
+	    output_type='dot',
+	    benchmark_file=os.path.join(OUTPUT_DIR, f'benchmark_{experiment}'),
+	    rerun=True,
 	)
 	suite.add_datasets(['dtcontrol/examples/prism', 'dtcontrol/examples/storm', 'dtcontrol/examples/cps', 'examples/tdd'], include=[experiment])
 	outfile.write(f"{experiment}\t")
@@ -372,8 +374,8 @@ for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 		print(f'TDD nodes: {allncount}, TDD inner nodes: {ncount}')
 		outfile.write(f"{allncount}\t{ncount}\n")
 
-		name = f"decision_trees/Entropy/{experiment}/Entropy"
-		dd_name = os.path.join(OUTPUT_DIR, name + "_dd")
+		name = os.path.join(TREE_DIR, "Entropy", experiment, "Entropy")
+		dd_name = name + "_dd"
 		if args.tdddot:
 			os.makedirs(os.path.dirname(dd_name), exist_ok=True)
 			tdd.to_dot(root, f"{dd_name}.dot")
@@ -381,9 +383,9 @@ for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 
 		if args.dtdot:
 			open_dot(name)
-		else:
-			outfile.write("-\n")
-			print(f"{experiment} not found")
+	else:
+		outfile.write("-\n")
+		print(f"{experiment} not found")
 
 	time_end = time.perf_counter()
 

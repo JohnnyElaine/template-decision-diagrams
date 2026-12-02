@@ -31,15 +31,15 @@ experiments usually running within seconds, the second part those that take
 longer (minutes to hours).
 - For all experiments that run within less than 20 seconds, run
     ```
-    python dtcontrol/tdd.py --iso 0 --dataset small_experiments.txt
+    uv run python dtcontrol/tdd.py --iso 0 --dataset small_experiments.txt
     ```
 - For experiments that take more than 3 minutes, run
     ```
-    python dtcontrol/tdd.py --iso 0 --dataset large_experiments.txt
+    uv run python dtcontrol/tdd.py --iso 0 --dataset large_experiments.txt
     ```
 - For single experiments, such as `10rooms`, run    
     ```
-    python dtcontrol/tdd.py --iso 0 --dataset 10rooms
+    uv run python dtcontrol/tdd.py --iso 0 --dataset 10rooms
     ```
 
 Results are printed and written in a file `results_*_experiments.txt` with *
@@ -55,3 +55,8 @@ The python script supports the following options
     translates it towards a pdf and opens it (requires `graphviz`)
 - `--tdddot`: exports a dot file of the resulting hierarchical DD (with templates),
     translates it towards a pdf and opens it (requires `graphviz`)
+
+## Custom Graphs
+```
+uv run python dtcontrol/tdd.py --iso 0 --tdddot --dataset pacman
+```
