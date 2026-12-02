@@ -7,8 +7,8 @@ git clone https://gitlab.com/live-lab/software/dtcontrol.git
 # Install dependencies from pyproject.toml / uv.lock into the project environment
 uv sync
 
-# put tdd.py in place
-cp tdd.py dtcontrol/
+# put tdd.py in place (deprecated)
+#cp tdd.py dtcontrol/
 
 # clone dtControl examples and unzip them
 git clone https://gitlab.com/live-lab/software/dtcontrol-examples.git dtcontrol/examples

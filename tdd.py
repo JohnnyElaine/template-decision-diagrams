@@ -1,5 +1,10 @@
 import os, subprocess, platform, sys, argparse, time
 
+from tdd_viz import DTDotExporter, TDDDotExporter, TDDStyleConfig, render_dot_to_pdf
+
+# change path to use dtcontrol/ directly (TODO: think of a better solution for this)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "dtcontrol"))
+
 from dtcontrol.benchmark_suite import BenchmarkSuite
 from dtcontrol.decision_tree.decision_tree import DecisionTree
 from dtcontrol.decision_tree.impurity.entropy import Entropy
@@ -187,55 +192,17 @@ class TDD:
 				return (c, s, v)
 		return count_rec(node, set())
 
-	def to_dot(self, node, outputf, collapse=True):
-		def gendot_rec(pnode, visited=set()):
-			t = ""
-			v = visited
-			if pnode not in visited:
-				if pnode.is_leaf():
-					if collapse and pnode.label[0] != "t":
-						t += f'{pnode.id} [label="{pnode.id} ({len(pnode.label)})",shape=rectangle];\n'
-					else:
-						t += f'{pnode.id} [label="{pnode.id}: {pnode.label}",shape=rectangle];\n'
-				else:
-					if pnode.is_template():
-						t += f'{pnode.id} [label="{pnode.id}: {pnode.label}",shape=diamond];\n'
-					else:
-						t += f'{pnode.id} [label="{pnode.id}: {pnode.label}"];\n'
-
-					if len(pnode.children) > 2: # arity greater than binary
-						for (b,n) in pnode.children.items():
-							t += f'{pnode.id} -> {n.id} [label={b},style=dashed];\n'
-					else:
-						t += f'{pnode.id} -> {pnode.children[0].id} [style=dotted];\n' # take care: 0/1 opposite than dtcontrol
-						t += f'{pnode.id} -> {pnode.children[1].id} [style=filled];\n'
-
-					for (_,n) in pnode.children.items():
-						(newt, newv) = gendot_rec(n, v)
-						t += newt
-						v |= newv
-
-			return (t, {pnode} | v)
-
-		s = 'digraph G {\n'
-		s += gendot_rec(node)[0]
-
-		for (i,nt) in self.template_store.items():
-			s += f't{i} [label="template {i}",shape=diamond];\n'
-			s += f't{i} -> {nt.id} [style=dashed];\n'
-			s += gendot_rec(nt)[0]
-		s += "}\n"
-
-		with open(outputf, "w") as output:
-			output.write(s)
+	def to_dot(self, node, outputf, config: TDDStyleConfig | None = None):
+		TDDDotExporter(config).export(self, node, outputf)
 
 ################ node class
 class DNode:
-	def __init__(self, node_id, label, children=dict()):
+	def __init__(self, node_id, label, children=None, actions=None):
 		self.id = node_id
 		self.label = label
-		self.children = children # (branch, node)
-		self.template_id = None # set to template_id
+		self.children = dict(children) if children is not None else {}
+		self.actions = list(actions) if actions is not None else []
+		self.template_id = None
 
 	def is_leaf(self):
 		return not self.children
@@ -249,14 +216,11 @@ class DNode:
 def dt2dd(dt,tdd):
 	def build_rec(dt):
 		if dt.is_leaf():
-			alist = []
-			if isinstance(dt.actual_label, list):
-				for a in dt.actual_label:
-					alist.append(str(a))
-			else:
-				alist = [str(dt.actual_label)]
-			astring = str(sorted(alist))
-			return tdd.find_or_add(astring,dict()) # action nodes don't have children
+			alist = [str(a) for a in dt.actual_label] if isinstance(dt.actual_label, list) else [str(dt.actual_label)]
+			alist = sorted(alist)
+			node = tdd.find_or_add(str(alist), {})
+			node.actions = alist
+			return node
 		else:
 			pstring = dt.split.print_c()
 			n0 = build_rec(dt.children[1])
@@ -303,6 +267,10 @@ parser.add_argument('--dataset', default="exp", type=str, help='dtControl datase
 parser.add_argument('--iso', type=int, default=-1, help='Factor out templates with more than K gain [default: K=infinity, i.e., no factorization]')
 parser.add_argument('--tdddot', action='store_true', help='Generate DOT file for resulting template DD and open PDF')
 parser.add_argument('--dtdot', action='store_true', help='Generate DOT file for DT and open PDF')
+parser.add_argument("--label-style", choices=["math", "code", "dtcontrol"], default="math", help="Label formatting style for PDFs (default: math)")
+parser.add_argument("--index-offset", type=int, default=-1, help="Variable index offset: -1 for 0-based (x_0..), 0 for 1-based (x_1..)")
+parser.add_argument("--show-ids", action="store_true", help="Show internal node IDs in labels for debugging")
+parser.add_argument("--highlight-dt-templates",action="store_true",help="Tint subtrees in the Decision Tree that match extracted TDD templates")
 
 # Parse the arguments
 args = parser.parse_args()
@@ -376,13 +344,24 @@ for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
 
 		name = os.path.join(TREE_DIR, "Entropy", experiment, "Entropy")
 		dd_name = name + "_dd"
+
+		viz_cfg = TDDStyleConfig(
+			label_style=args.label_style,
+			var_index_offset=args.index_offset,
+			show_node_ids=args.show_ids,
+			highlight_dt_templates=args.highlight_dt_templates,
+		)
+
 		if args.tdddot:
 			os.makedirs(os.path.dirname(dd_name), exist_ok=True)
-			tdd.to_dot(root, f"{dd_name}.dot")
-			open_dot(dd_name)
+			tdd.to_dot(root, f"{dd_name}.dot", config=viz_cfg)
+			render_dot_to_pdf(f"{dd_name}.dot")
 
 		if args.dtdot:
-			open_dot(name)
+			styled_dt_dot = f"{name}_styled.dot"
+			DTDotExporter(viz_cfg).export_from_tree(dt.root, styled_dt_dot, tdd=tdd)
+			render_dot_to_pdf(styled_dt_dot)
+
 	else:
 		outfile.write("-\n")
 		print(f"{experiment} not found")

@@ -56,7 +56,16 @@ The python script supports the following options
 - `--tdddot`: exports a dot file of the resulting hierarchical DD (with templates),
     translates it towards a pdf and opens it (requires `graphviz`)
 
-## Custom Graphs
+## How to use for presentatioin
+1. DT
 ```
-uv run python dtcontrol/tdd.py --iso 0 --tdddot --dataset pacman
+uv run python tdd.py --iso 0 --dtdot --dataset <name>
+```
+2. DT, mark nodes that will be refactored 
+```
+uv run python tdd.py --iso 0 --dtdot --highlight-dt-templates --dataset <name> 
+```
+3. TDD
+```
+uv run python tdd.py --iso 0 --tdddot --dataset <name>
 ```

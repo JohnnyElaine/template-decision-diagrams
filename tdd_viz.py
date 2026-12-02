@@ -1,0 +1,451 @@
+# tdd_viz.py
+from __future__ import annotations
+
+import ast
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+
+@dataclass(frozen=True)
+class TemplateColor:
+    """Translucent fill + solid border pair for a single template ID."""
+    fill: str          # 8-digit RGBA hex (#RRGGBBAA) for call & header nodes
+    border: str        # Solid hex border color
+    cluster_fill: str  # Very low-alpha RGBA hex for template definition box
+
+
+DEFAULT_PALETTE: Tuple[TemplateColor, ...] = (
+    TemplateColor(fill="#6366F130", border="#4F46E5", cluster_fill="#6366F110"),  # Indigo
+    TemplateColor(fill="#10B98130", border="#059669", cluster_fill="#10B98110"),  # Emerald
+    TemplateColor(fill="#F59E0B30", border="#D97706", cluster_fill="#F59E0B10"),  # Amber
+    TemplateColor(fill="#EC489930", border="#DB2777", cluster_fill="#EC489910"),  # Rose
+    TemplateColor(fill="#06B6D430", border="#0891B2", cluster_fill="#06B6D410"),  # Cyan
+    TemplateColor(fill="#8B5CF630", border="#7C3AED", cluster_fill="#8B5CF610"),  # Violet
+)
+
+
+@dataclass
+class TDDStyleConfig:
+    """Centralized visual & label configuration for slide-ready Graphviz exports."""
+    # Label formatting
+    label_style: str = "math"                    # "math" | "code" | "dtcontrol"
+    var_index_offset: int = -1                   # -1 maps 1-based x[4] -> 0-based x_3; 0 keeps 1-based
+    show_node_ids: bool = False                  # Set True only when debugging node IDs
+    max_leaf_actions: int = 3                    # Collapse leaf sets larger than this into "{N actions}"
+    show_template_index: Optional[bool] = None   # None = auto (show t_0 only if >1 template exists)
+
+    # Colors & layout
+    palette: Tuple[TemplateColor, ...] = DEFAULT_PALETTE
+    decision_fill: str = "#FFFFFF"
+    decision_border: str = "#1E293B"
+    edge_color: str = "#1E293B"
+    transparent_bg: bool = True                  # Transparent PDF background for slides
+    show_root_arrow: bool = True                 # Incoming entry arrow at root node
+    wrap_template_clusters: bool = True          # Subtle translucent box around template definitions
+
+    # Typography & spacing
+    font_name: str = "Helvetica"
+    font_size: int = 12
+    edge_font_size: int = 10
+    ranksep: float = 0.45
+    nodesep: float = 0.35
+
+    dt_match_tdd_branch_order: bool = True
+    highlight_dt_templates: bool = False
+
+    def color_for_template(self, tid: int) -> TemplateColor:
+        return self.palette[tid % len(self.palette)]
+
+
+class LabelFormatter:
+    """Formats raw TDD/DT node labels into clean Graphviz HTML or text labels."""
+
+    _CONSTRAINT_RE = re.compile(r"^(?:x\[(\d+)\]|var(\d+))\s*(<=|>=|<|>|==)\s*(.+)$")
+    _TEMPLATE_EXIT_RE = re.compile(r"^t(\d+)-(\d+):(\d+)$")
+
+    def __init__(self, config: TDDStyleConfig, num_templates: int = 1):
+        self.cfg = config
+        self.num_templates = num_templates
+
+    def _prefix(self, node_id: Optional[int]) -> str:
+        return f"{node_id}: " if (self.cfg.show_node_ids and node_id is not None) else ""
+
+    @staticmethod
+    def _clean_number(val_str: str) -> str:
+        try:
+            return f"{float(val_str):g}"  # 2.0 -> "2", 0.5 -> "0.5"
+        except ValueError:
+            return val_str
+
+    def format_decision(self, raw_label: str, node_id: Optional[int] = None) -> str:
+        m = self._CONSTRAINT_RE.match(raw_label.strip())
+        if not m:
+            return f'"{self._prefix(node_id)}{raw_label}"'
+
+        raw_idx = int(m.group(1) if m.group(1) is not None else m.group(2))
+        idx = raw_idx + self.cfg.var_index_offset if m.group(1) is not None else raw_idx
+        op = m.group(3)
+        thresh = self._clean_number(m.group(4))
+        prefix = self._prefix(node_id)
+
+        if self.cfg.label_style == "math":
+            html_op = "&le;" if op == "<=" else ("&ge;" if op == ">=" else op)
+            return f"<{prefix}<I>x</I><SUB>{idx}</SUB> {html_op} {thresh}>"
+        if self.cfg.label_style == "dtcontrol":
+            return f'"{prefix}var{idx} {op} {thresh}"'
+        return f'"{prefix}x[{idx}] {op} {thresh}"'
+
+    def format_leaf(self, actions: List[str], node_id: Optional[int] = None) -> str:
+        prefix = self._prefix(node_id)
+        if len(actions) > self.cfg.max_leaf_actions:
+            return f'"{prefix}{{{len(actions)} actions}}"'
+
+        if self.cfg.label_style == "math":
+            items = ", ".join(f"&alpha;<SUB>{a}</SUB>" for a in actions)
+            return f"<{prefix}{{{items}}}>"
+        if self.cfg.label_style == "dtcontrol":
+            items = ", ".join(f"act{a}" for a in actions)
+            return f'"{prefix}{items}"'
+        items = ", ".join(actions)
+        return f'"{prefix}{{{items}}}"'
+
+    def format_template_exit(self, raw_label: str, node_id: Optional[int] = None) -> str:
+        m = self._TEMPLATE_EXIT_RE.match(raw_label.strip())
+        if not m:
+            return f'"{self._prefix(node_id)}{raw_label}"'
+        out_idx = int(m.group(2))
+        prefix = self._prefix(node_id)
+
+        if self.cfg.label_style == "math":
+            return f"<{prefix}{{<I>o</I><SUB>{out_idx}</SUB>}}>"
+        return f'"{prefix}{{o{out_idx}}}"'
+
+    def format_template_signature(
+        self, tid: int, arity: int, node_id: Optional[int] = None
+    ) -> str:
+        prefix = self._prefix(node_id)
+        show_idx = (
+            self.cfg.show_template_index
+            if self.cfg.show_template_index is not None
+            else (self.num_templates > 1)
+        )
+
+        if self.cfg.label_style == "math":
+            t_sym = f"<I>t</I><SUB>{tid}</SUB>" if show_idx else "<I>t</I>"
+            ports = ", ".join(f"<I>o</I><SUB>{i}</SUB>" for i in range(arity))
+            return f"<{prefix}{t_sym}&lang;{ports}&rang;>"
+
+        t_sym = f"T{tid}" if show_idx else "T"
+        ports = ", ".join(f"o{i}" for i in range(arity))
+        return f'"{prefix}{t_sym}({ports})"'
+
+
+class TDDDotExporter:
+    """Exports a TDD instance to styled Graphviz DOT and compiles vector PDFs."""
+
+    def __init__(self, config: Optional[TDDStyleConfig] = None):
+        self.cfg = config or TDDStyleConfig()
+
+    def export(self, tdd, root, output_path: str) -> str:
+        num_templates = len(tdd.template_store)
+        fmt = LabelFormatter(self.cfg, num_templates=num_templates)
+        template_arities = self._collect_template_arities(tdd, root)
+
+        lines: List[str] = [
+            "digraph G {",
+            f'  bgcolor="{"transparent" if self.cfg.transparent_bg else "white"}";',
+            f"  ranksep={self.cfg.ranksep};",
+            f"  nodesep={self.cfg.nodesep};",
+            f'  node [fontname="{self.cfg.font_name}", fontsize={self.cfg.font_size}, penwidth=1.2];',
+            f'  edge [fontname="{self.cfg.font_name}", fontsize={self.cfg.edge_font_size}, color="{self.cfg.edge_color}", penwidth=1.2];',
+        ]
+
+        if self.cfg.show_root_arrow:
+            lines.append("  __root_entry__ [shape=point, width=0.01, height=0.01, style=invis];")
+            lines.append(f"  __root_entry__ -> {root.id} [arrowsize=0.8];")
+
+        visited = set()
+        lines.extend(self._render_nodes(root, fmt, visited, indent="  "))
+
+        for tid, troot in tdd.template_store.items():
+            tcolor = self.cfg.color_for_template(tid)
+            arity = template_arities.get(tid, 0)
+            sig_label = fmt.format_template_signature(tid, arity)
+            body: List[str] = [
+                f't{tid} [label={sig_label}, shape=box, style="rounded,filled", '
+                f'fillcolor="{tcolor.fill}", color="{tcolor.border}", penwidth=1.4];',
+                f't{tid} -> {troot.id} [style=dashed, color="{tcolor.border}"];',
+            ]
+            body.extend(self._render_nodes(troot, fmt, visited, indent=""))
+
+            if self.cfg.wrap_template_clusters:
+                lines.extend([
+                    f"  subgraph cluster_t{tid} {{",
+                    '    style="rounded,filled,dashed";',
+                    f'    fillcolor="{tcolor.cluster_fill}";',
+                    f'    color="{tcolor.border}";',
+                    "    penwidth=1.0;",
+                    "    margin=12;",
+                    *(f"    {line}" for line in body),
+                    "  }",
+                ])
+            else:
+                lines.extend(f"  {line}" for line in body)
+
+        lines.append("}")
+        dot_source = "\n".join(lines) + "\n"
+        Path(output_path).write_text(dot_source, encoding="utf-8")
+        return dot_source
+
+    def _collect_template_arities(self, tdd, root) -> Dict[int, int]:
+        arities: Dict[int, int] = {}
+        seen = set()
+
+        def walk(n):
+            if n in seen:
+                return
+            seen.add(n)
+            if n.is_template() and n.template_id not in arities:
+                arities[n.template_id] = len(n.children)
+            for child in n.children.values():
+                walk(child)
+
+        walk(root)
+        for troot in tdd.template_store.values():
+            walk(troot)
+        return arities
+
+    def _render_nodes(self, pnode, fmt: LabelFormatter, visited: set, indent: str) -> List[str]:
+        if pnode in visited:
+            return []
+        visited.add(pnode)
+        out: List[str] = []
+
+        if pnode.is_leaf():
+            if getattr(pnode, "actions", None):
+                lbl = fmt.format_leaf(pnode.actions, pnode.id)
+            elif pnode.label.startswith("t"):
+                lbl = fmt.format_template_exit(pnode.label, pnode.id)
+            else:
+                # Fallback if actions weren't attached directly
+                parsed = _parse_action_list(pnode.label)
+                lbl = fmt.format_leaf(parsed, pnode.id)
+            out.append(f"{indent}{pnode.id} [label={lbl}, shape=none, margin=0.04];")
+            return out
+
+        if pnode.is_template():
+            tid = pnode.template_id
+            tcolor = self.cfg.color_for_template(tid)
+            lbl = fmt.format_template_signature(tid, len(pnode.children), pnode.id)
+            out.append(
+                f'{indent}{pnode.id} [label={lbl}, shape=box, style="filled", '
+                f'fillcolor="{tcolor.fill}", color="{tcolor.border}", penwidth=1.5];'
+            )
+            for branch_idx, child in sorted(pnode.children.items()):
+                out.append(
+                    f'{indent}{pnode.id} -> {child.id} '
+                    f'[label=" {branch_idx} ", style=dashed, color="{tcolor.border}"];'
+                )
+        else:
+            lbl = fmt.format_decision(pnode.label, pnode.id)
+            out.append(
+                f'{indent}{pnode.id} [label={lbl}, shape=box, style="rounded,filled", '
+                f'fillcolor="{self.cfg.decision_fill}", color="{self.cfg.decision_border}"];'
+            )
+            if len(pnode.children) == 2 and 0 in pnode.children and 1 in pnode.children:
+                out.append(f"{indent}{pnode.id} -> {pnode.children[0].id} [style=dotted];")
+                out.append(f"{indent}{pnode.id} -> {pnode.children[1].id} [style=solid];")
+            else:
+                for branch_idx, child in sorted(pnode.children.items()):
+                    out.append(f'{indent}{pnode.id} -> {child.id} [label=" {branch_idx} ", style=dashed];')
+
+        for _, child in sorted(pnode.children.items()):
+            out.extend(self._render_nodes(child, fmt, visited, indent))
+        return out
+
+
+def _parse_action_list(raw_label: str) -> List[str]:
+    try:
+        val = ast.literal_eval(raw_label)
+        if isinstance(val, (list, tuple, set)):
+            return [str(x) for x in val]
+    except (ValueError, SyntaxError):
+        pass
+    return [raw_label.removeprefix("act")]
+
+
+def render_dot_to_pdf(dot_path: str, pdf_path: Optional[str] = None) -> str:
+    """Safely compiles a .dot file into a vector PDF using Graphviz."""
+    out_pdf = pdf_path or str(Path(dot_path).with_suffix(".pdf"))
+    subprocess.run(["dot", "-Tpdf", dot_path, "-o", out_pdf], check=True)
+    return out_pdf
+
+class DTDotExporter:
+    """Exports a dtControl DecisionTree (or restyles its .dot file) to match TDD styling."""
+
+    def __init__(self, config: Optional[TDDStyleConfig] = None):
+        self.cfg = config or TDDStyleConfig()
+
+    def _base_header(self, root_id: str) -> List[str]:
+        lines = [
+            "digraph G {",
+            f'  bgcolor="{"transparent" if self.cfg.transparent_bg else "white"}";',
+            f"  ranksep={self.cfg.ranksep};",
+            f"  nodesep={self.cfg.nodesep};",
+            f'  node [fontname="{self.cfg.font_name}", fontsize={self.cfg.font_size}, penwidth=1.2];',
+            f'  edge [fontname="{self.cfg.font_name}", fontsize={self.cfg.edge_font_size}, color="{self.cfg.edge_color}", penwidth=1.2];',
+        ]
+        if self.cfg.show_root_arrow:
+            lines.append("  __root_entry__ [shape=point, width=0.01, height=0.01, style=invis];")
+            lines.append(f"  __root_entry__ -> {root_id} [arrowsize=0.8];")
+        return lines
+
+    def export_from_tree(self, dt_root, output_path: str, tdd=None) -> str:
+        """Exports directly from dtControl's in-memory DecisionTree root node."""
+        num_templates = len(tdd.template_store) if tdd is not None else 0
+        fmt = LabelFormatter(self.cfg, num_templates=max(1, num_templates))
+        matched_nodes = (
+            self._match_templates_on_dt(dt_root, tdd)
+            if (tdd is not None and self.cfg.highlight_dt_templates)
+            else {}
+        )
+
+        lines = self._base_header("0")
+        counter = [0]
+
+        def walk(node) -> int:
+            nid = counter[0]
+            counter[0] += 1
+
+            if node.is_leaf():
+                raw_acts = node.actual_label if isinstance(node.actual_label, list) else [node.actual_label]
+                actions = sorted(str(a) for a in raw_acts)
+                lbl = fmt.format_leaf(actions, nid)
+                lines.append(f"  {nid} [label={lbl}, shape=none, margin=0.04];")
+                return nid
+
+            tid = matched_nodes.get(id(node))
+            if tid is not None:
+                tcolor = self.cfg.color_for_template(tid)
+                fill, border = tcolor.fill, tcolor.border
+            else:
+                fill, border = self.cfg.decision_fill, self.cfg.decision_border
+
+            lbl = fmt.format_decision(node.split.print_c(), nid)
+            lines.append(
+                f'  {nid} [label={lbl}, shape=box, style="rounded,filled", '
+                f'fillcolor="{fill}", color="{border}"];'
+            )
+
+            # In dtControl: children[0] is True (solid), children[1] is False (dotted)
+            true_child, false_child = node.children[0], node.children[1]
+            if self.cfg.dt_match_tdd_branch_order:
+                false_id = walk(false_child)
+                true_id = walk(true_child)
+                lines.append(f"  {nid} -> {false_id} [style=dotted];")
+                lines.append(f"  {nid} -> {true_id} [style=solid];")
+            else:
+                true_id = walk(true_child)
+                false_id = walk(false_child)
+                lines.append(f"  {nid} -> {true_id} [style=solid];")
+                lines.append(f"  {nid} -> {false_id} [style=dotted];")
+            return nid
+
+        walk(dt_root)
+        lines.append("}")
+        dot_src = "\n".join(lines) + "\n"
+        Path(output_path).write_text(dot_src, encoding="utf-8")
+        return dot_src
+
+    def _match_templates_on_dt(self, dt_root, tdd) -> Dict[int, int]:
+        """Finds DT nodes belonging to a TDD template subtree so they can be tinted."""
+        matched: Dict[int, int] = {}
+
+        def norm_constraint(s: str):
+            m = LabelFormatter._CONSTRAINT_RE.match(s.strip())
+            if not m:
+                return s.strip()
+            raw_idx = int(m.group(1) if m.group(1) is not None else m.group(2))
+            idx = raw_idx + self.cfg.var_index_offset if m.group(1) is not None else raw_idx
+            return (idx, m.group(3), float(m.group(4)))
+
+        def match_subtree(dt_node, tpl_node) -> Optional[List[int]]:
+            if tpl_node.is_leaf() and tpl_node.label.startswith("t"):
+                return []  # template exit port matches any continuation
+            if dt_node.is_leaf() or tpl_node.is_leaf():
+                return None
+            if norm_constraint(dt_node.split.print_c()) != norm_constraint(tpl_node.label):
+                return None
+            left_ids = match_subtree(dt_node.children[1], tpl_node.children[0])
+            if left_ids is None:
+                return None
+            right_ids = match_subtree(dt_node.children[0], tpl_node.children[1])
+            if right_ids is None:
+                return None
+            return [id(dt_node)] + left_ids + right_ids
+
+        def scan(dt_node):
+            if dt_node.is_leaf():
+                return
+            for tid, troot in tdd.template_store.items():
+                hit = match_subtree(dt_node, troot)
+                if hit:
+                    for obj_id in hit:
+                        matched[obj_id] = tid
+            scan(dt_node.children[0])
+            scan(dt_node.children[1])
+
+        scan(dt_root)
+        return matched
+
+    def restyle_dot(self, input_dot: str, output_dot: str) -> str:
+        """Restyles an existing dtControl DT .dot file (e.g. Entropy.dot) into matching TDD style."""
+        src = Path(input_dot).read_text(encoding="utf-8")
+        fmt = LabelFormatter(self.cfg, num_templates=1)
+
+        node_re = re.compile(r'^(\w+)\s*\[([^\]]+)\];\s*$', re.MULTILINE)
+        edge_re = re.compile(r'^(\w+)\s*->\s*(\w+)(?:\s*\[([^\]]+)\])?;\s*$', re.MULTILINE)
+
+        nodes: Dict[str, str] = {}
+        for m in node_re.finditer(src):
+            lbl_m = re.search(r'label="([^"]*)"', m.group(2))
+            if lbl_m:
+                nodes[m.group(1)] = lbl_m.group(1)
+
+        children_by_parent: Dict[str, Dict[str, str]] = {}
+        for m in edge_re.finditer(src):
+            u, v, attrs = m.group(1), m.group(2), m.group(3) or ""
+            branch_m = re.search(r'label="(True|False)"', attrs)
+            if branch_m:
+                children_by_parent.setdefault(u, {})[branch_m.group(1)] = v
+
+        root_id = next(iter(nodes.keys()), "0")
+        lines = self._base_header(root_id)
+
+        for nid, raw in nodes.items():
+            num_id = int(nid) if nid.isdigit() else None
+            if raw.startswith("act"):
+                actions = [a.strip().removeprefix("act") for a in raw.split(",")]
+                lbl = fmt.format_leaf(actions, num_id)
+                lines.append(f"  {nid} [label={lbl}, shape=none, margin=0.04];")
+            else:
+                lbl = fmt.format_decision(raw, num_id)
+                lines.append(
+                    f'  {nid} [label={lbl}, shape=box, style="rounded,filled", '
+                    f'fillcolor="{self.cfg.decision_fill}", color="{self.cfg.decision_border}"];'
+                )
+
+        order = ("False", "True") if self.cfg.dt_match_tdd_branch_order else ("True", "False")
+        for u, branches in children_by_parent.items():
+            for branch in order:
+                if branch in branches:
+                    style = "dotted" if branch == "False" else "solid"
+                    lines.append(f"  {u} -> {branches[branch]} [style={style}];")
+
+        lines.append("}")
+        dot_src = "\n".join(lines) + "\n"
+        Path(output_dot).write_text(dot_src, encoding="utf-8")
+        return dot_src
