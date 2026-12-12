@@ -5,6 +5,7 @@ from tdd_viz import (
 	DTDotExporter,
 	TDDDotExporter,
 	TDDStyleConfig,
+	VariableSpec,
 	load_tree_from_json,
 	render_dot_to_pdf,
 )
@@ -248,6 +249,18 @@ def get_constraint(pname):
 	else:
 		return pname
 
+# parse CLI --var-names entries supporting "label" or "label:description"
+def _parse_cli_var_names(raw: str):
+	items = []
+	for token in raw.split(","):
+		tok = token.strip()
+		if ":" in tok:
+			lbl, desc = tok.split(":", 1)
+			items.append(VariableSpec(label=lbl.strip(), description=desc.strip() or None))
+		else:
+			items.append(tok)
+	return items
+
 # open the PDF of a generated DOT file
 def open_dot(name):
 	os.system(f"dot -Tpdf {name}.dot -o {name}.pdf")
@@ -285,7 +298,9 @@ parser.add_argument('--slides', action='store_true', help='Shorthand to generate
 parser.add_argument('--label-style', choices=['math', 'code', 'dtcontrol'], default='math', help='Label formatting style for PDFs')
 parser.add_argument('--index-offset', type=int, default=None, help='Variable index offset (None = auto-detect 0-based vs 1-based)')
 parser.add_argument('--show-ids', action='store_true', help='Show internal node IDs in labels for debugging')
-parser.add_argument('--var-names', type=str, default=None, help='Comma-separated variable names for x[0],x[1],... (overrides JSON/dataset metadata)')
+parser.add_argument('--var-names', type=str, default=None, help='Comma-separated variable labels (or label:description) for x[0],x[1],...')
+parser.add_argument('--legend-pos', choices=['top-left', 'top-right', 'none'], default='top-left', help='Corner position for the variable legend box (default: top-left)')
+parser.add_argument('--legend-title', type=str, default='Variables', help='Header title inside the variable legend box')
 
 # Parse the arguments
 args = parser.parse_args()
@@ -378,7 +393,7 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 
 		var_names = None
 		if args.var_names:
-			var_names = [v.strip() for v in args.var_names.split(",")]
+			var_names = _parse_cli_var_names(args.var_names)
 		elif args.tree_file and getattr(tree_root, "var_names", None):
 			var_names = tree_root.var_names
 		elif not args.tree_file and suite.datasets:
@@ -389,6 +404,9 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 		    var_index_offset=args.index_offset,
 		    show_node_ids=args.show_ids,
 		    var_names=var_names,
+		    show_legend=(args.legend_pos != "none"),
+		    legend_position=args.legend_pos,
+		    legend_title=args.legend_title,
 		)
 
 		# 1. Plain Decision Tree -> Entropy.pdf

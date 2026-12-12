@@ -7,7 +7,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,13 @@ class TemplateColor:
     fill: str          # 8-digit RGBA hex (#RRGGBBAA) for call & header nodes
     border: str        # Solid hex border color
     cluster_fill: str  # Very low-alpha RGBA hex for template definition box
+
+
+@dataclass(frozen=True)
+class VariableSpec:
+    """Short predicate label and optional longer description for a state variable."""
+    label: str
+    description: Optional[str] = None
 
 
 DEFAULT_PALETTE: Tuple[TemplateColor, ...] = (
@@ -28,6 +35,38 @@ DEFAULT_PALETTE: Tuple[TemplateColor, ...] = (
 )
 
 
+def parse_variable_spec(entry: Any) -> VariableSpec:
+    """Normalizes a string, dict, or VariableSpec into a VariableSpec(label, description)."""
+    if isinstance(entry, VariableSpec):
+        return entry
+    if isinstance(entry, dict):
+        label = str(entry.get("label") or entry.get("name") or "").strip()
+        raw_desc = entry.get("description") if "description" in entry else entry.get("desc")
+        desc = str(raw_desc).strip() if raw_desc is not None and str(raw_desc).strip() else None
+        if not label and desc:
+            label = desc
+        return VariableSpec(label=label, description=desc)
+    text = str(entry).strip()
+    # Backward-compatible support for legacy strings like "speed (m/s)"
+    m = re.match(r"^([^(]+?)\s*\((.+)\)$", text)
+    if m:
+        return VariableSpec(label=m.group(1).strip(), description=text)
+    return VariableSpec(label=text, description=None)
+
+
+def normalize_var_specs(
+    var_names: Optional[Union[Dict[int, Any], List[Any]]]
+) -> Dict[int, VariableSpec]:
+    """Converts a list or int-keyed dict of variable definitions into {idx: VariableSpec}."""
+    if not var_names:
+        return {}
+    if isinstance(var_names, list):
+        return {i: parse_variable_spec(item) for i, item in enumerate(var_names)}
+    if isinstance(var_names, dict):
+        return {int(k): parse_variable_spec(v) for k, v in var_names.items()}
+    return {}
+
+
 @dataclass
 class TDDStyleConfig:
     """Centralized visual & label configuration for slide-ready Graphviz exports."""
@@ -37,7 +76,14 @@ class TDDStyleConfig:
     show_node_ids: bool = False                  # Set True only when debugging node IDs
     max_leaf_actions: int = 3                    # Collapse leaf sets larger than this into "{N actions}"
     show_template_index: Optional[bool] = None   # None = auto (show t_0 only if >1 template exists)
-    var_names: Optional[Union[Dict[int, str], List[str]]] = None  # Optional human-readable names for x[i]
+    var_names: Optional[Union[Dict[int, Any], List[Any]]] = None  # Short labels & descriptions for x[i]
+
+    # Variable legend box
+    show_legend: bool = True                     # Render variable description legend when descriptions exist
+    legend_position: str = "top-left"            # "top-left" | "top-right" | "none"
+    legend_title: str = "Variables"              # Header title inside the legend box
+    legend_fill: str = "#F8FAFC"                 # Subtle slate background for the legend box
+    legend_border: str = "#CBD5E1"               # Subtle slate border for the legend box
 
     # Decision Tree options
     dt_match_tdd_branch_order: bool = True       # True: False (dotted) left, True (solid) right
@@ -56,6 +102,7 @@ class TDDStyleConfig:
     font_name: str = "Helvetica"
     font_size: int = 12
     edge_font_size: int = 10
+    legend_font_size: int = 9
     ranksep: float = 0.45
     nodesep: float = 0.35
 
@@ -72,7 +119,7 @@ def _escape_html(text: str) -> str:
 
 
 class LabelFormatter:
-    """Formats raw TDD/DT node labels into clean Graphviz HTML or text labels."""
+    """Formats raw TDD/DT node labels and variable legends into clean Graphviz labels."""
 
     _CONSTRAINT_RE = re.compile(r"^(?:x\[(\d+)\]|var(\d+))\s*(<=|>=|<|>|==)\s*(.+)$")
     _TEMPLATE_EXIT_RE = re.compile(r"^t(\d+)-(\d+):(\d+)$")
@@ -81,12 +128,17 @@ class LabelFormatter:
         self.cfg = config
         self.num_templates = num_templates
         self.offset = config.var_index_offset if config.var_index_offset is not None else detected_offset
-        if isinstance(config.var_names, list):
-            self.var_map: Dict[int, str] = {i: name for i, name in enumerate(config.var_names)}
-        elif isinstance(config.var_names, dict):
-            self.var_map = dict(config.var_names)
-        else:
-            self.var_map = {}
+        self.var_specs: Dict[int, VariableSpec] = normalize_var_specs(config.var_names)
+
+    @staticmethod
+    def extract_used_var_indices(labels: Iterable[str]) -> Set[int]:
+        used: Set[int] = set()
+        for lbl in labels:
+            m = LabelFormatter._CONSTRAINT_RE.match(lbl.strip())
+            if m:
+                raw_idx = int(m.group(1) if m.group(1) is not None else m.group(2))
+                used.add(raw_idx)
+        return used
 
     @staticmethod
     def infer_offset(labels: Iterable[str]) -> int:
@@ -120,16 +172,17 @@ class LabelFormatter:
         op = m.group(3)
         thresh = self._clean_number(m.group(4))
         prefix = self._prefix(node_id)
-        custom_name = self.var_map.get(raw_idx)
+        spec = self.var_specs.get(raw_idx)
+        custom_label = spec.label if (spec and spec.label) else None
 
         if self.cfg.label_style == "math":
             html_op = "&le;" if op == "<=" else ("&ge;" if op == ">=" else _escape_html(op))
-            if custom_name:
-                return f"<{prefix}<I>{_escape_html(custom_name)}</I> {html_op} {thresh}>"
+            if custom_label:
+                return f"<{prefix}<I>{_escape_html(custom_label)}</I> {html_op} {thresh}>"
             return f"<{prefix}<I>x</I><SUB>{idx}</SUB> {html_op} {thresh}>"
 
-        if custom_name:
-            return f'"{prefix}{custom_name} {op} {thresh}"'
+        if custom_label:
+            return f'"{prefix}{custom_label} {op} {thresh}"'
         if self.cfg.label_style == "dtcontrol":
             return f'"{prefix}var{idx} {op} {thresh}"'
         return f'"{prefix}x[{idx}] {op} {thresh}"'
@@ -182,6 +235,84 @@ class LabelFormatter:
         ports = ", ".join(f"o{i}" for i in range(arity))
         return f'"{prefix}{t_sym}({ports})"'
 
+    def legend_items(
+        self, used_var_indices: Optional[Set[int]] = None
+    ) -> List[Tuple[int, VariableSpec]]:
+        if not self.cfg.show_legend or self.cfg.legend_position == "none" or not self.var_specs:
+            return []
+        items = [
+            (idx, spec)
+            for idx, spec in sorted(self.var_specs.items())
+            if spec.description and (not used_var_indices or idx in used_var_indices)
+        ]
+        if not items:
+            items = [
+                (idx, spec)
+                for idx, spec in sorted(self.var_specs.items())
+                if spec.description
+            ]
+        return items
+
+    def format_legend_node(
+        self,
+        used_var_indices: Optional[Set[int]] = None,
+        node_name: str = "__legend__",
+    ) -> Optional[str]:
+        """Builds a compact Graphviz HTML-table node describing variables, or None if not applicable."""
+        items = self.legend_items(used_var_indices)
+        if not items:
+            return None
+
+        rows: List[str] = [
+            f'<TR><TD COLSPAN="2" ALIGN="LEFT"><B>{_escape_html(self.cfg.legend_title)}</B></TD></TR>',
+            "<HR/>",
+        ]
+        for idx, spec in items:
+            disp_label = spec.label or f"x[{idx + self.offset}]"
+            if self.cfg.label_style == "math":
+                lhs = f"<I>{_escape_html(disp_label)}</I>"
+            else:
+                lhs = f"<B>{_escape_html(disp_label)}</B>"
+            rhs = _escape_html(spec.description or "")
+            rows.append(
+                f'<TR><TD ALIGN="LEFT" CELLPADDING="1">{lhs}</TD>'
+                f'<TD ALIGN="LEFT" CELLPADDING="1">{rhs}</TD></TR>'
+            )
+
+        table_html = (
+            '<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">'
+            + "".join(rows)
+            + "</TABLE>"
+        )
+        return (
+            f'  {node_name} [shape=box, style="rounded,filled", '
+            f'fillcolor="{self.cfg.legend_fill}", color="{self.cfg.legend_border}", '
+            f'fontsize={self.cfg.legend_font_size}, margin="0.05,0.03", '
+            f"label=<{table_html}>];"
+        )
+
+
+def _format_legend_rank_constraints(
+    position: str,
+    anchor_ids: List[Union[int, str]],
+    node_name: str = "__legend__",
+) -> List[str]:
+    """Anchors the legend on the upper-tree rank and enforces strict left or right placement."""
+    if not anchor_ids:
+        return []
+    peers = " ".join(str(nid) for nid in anchor_ids)
+    if position == "top-left":
+        return [
+            f"  {{ rank=same; {node_name}; {peers}; }}",
+            f"  {node_name} -> {anchor_ids[0]} [style=invis];",
+        ]
+    if position == "top-right":
+        return [
+            f"  {{ rank=same; {peers}; {node_name}; }}",
+            f"  {anchor_ids[-1]} -> {node_name} [style=invis];",
+        ]
+    return []
+
 
 class TDDDotExporter:
     """Exports a TDD instance to styled Graphviz DOT."""
@@ -201,7 +332,15 @@ class TDDDotExporter:
             num_templates=num_templates,
             detected_offset=LabelFormatter.infer_offset(labels),
         )
+        used_vars = LabelFormatter.extract_used_var_indices(labels)
+        legend_stmt = fmt.format_legend_node(used_vars)
         template_arities = self._collect_template_arities(tdd, root)
+        depth_map, left_to_right_order = self._compute_depths(root)
+        max_depth = max(depth_map.values(), default=0)
+        target_depth = 1 if max_depth >= 1 else 0
+        anchor_ids: List[Union[int, str]] = [
+            nid for nid in left_to_right_order if depth_map.get(nid) == target_depth
+        ]
 
         lines: List[str] = [
             "digraph G {",
@@ -212,6 +351,9 @@ class TDDDotExporter:
             f'  edge [fontname="{self.cfg.font_name}", fontsize={self.cfg.edge_font_size}, color="{self.cfg.edge_color}", penwidth=1.2];',
         ]
 
+        if legend_stmt and self.cfg.legend_position == "top-left":
+            lines.append(legend_stmt)
+
         if self.cfg.show_root_arrow:
             lines.append("  __root_entry__ [shape=point, width=0.01, height=0.01, style=invis];")
             lines.append(f"  __root_entry__ -> {root.id} [arrowsize=0.8];")
@@ -219,10 +361,12 @@ class TDDDotExporter:
         visited = set()
         lines.extend(self._render_nodes(root, fmt, visited, indent="  "))
 
+        template_headers: List[str] = []
         for tid, troot in tdd.template_store.items():
             tcolor = self.cfg.color_for_template(tid)
             arity = template_arities.get(tid, 0)
             sig_label = fmt.format_template_signature(tid, arity)
+            template_headers.append(f"t{tid}")
             body: List[str] = [
                 f't{tid} [label={sig_label}, shape=box, style="rounded,filled", '
                 f'fillcolor="{tcolor.fill}", color="{tcolor.border}", penwidth=1.4];',
@@ -244,10 +388,38 @@ class TDDDotExporter:
             else:
                 lines.extend(f"  {line}" for line in body)
 
+        # Keep template definition headers aligned with the main diagram's root instead of floating above it
+        if template_headers:
+            lines.append(f"  {{ rank=same; {root.id}; {' '.join(template_headers)}; }}")
+
+        if legend_stmt:
+            if self.cfg.legend_position == "top-right":
+                lines.append(legend_stmt)
+            lines.extend(_format_legend_rank_constraints(self.cfg.legend_position, anchor_ids))
+
         lines.append("}")
         dot_source = "\n".join(lines) + "\n"
         Path(output_path).write_text(dot_source, encoding="utf-8")
         return dot_source
+
+    @staticmethod
+    def _compute_depths(root) -> Tuple[Dict[int, int], List[int]]:
+        """Computes longest-path depth from root and left-to-right discovery order."""
+        depths: Dict[int, int] = {}
+        order: List[int] = []
+        seen: Set[int] = set()
+
+        def walk(n, d: int):
+            if n.id not in seen:
+                seen.add(n.id)
+                order.append(n.id)
+            if d > depths.get(n.id, -1):
+                depths[n.id] = d
+            for _, child in sorted(n.children.items()):
+                walk(child, d + 1)
+
+        walk(root, 0)
+        return depths, order
 
     def _collect_template_arities(self, tdd, root) -> Dict[int, int]:
         arities: Dict[int, int] = {}
@@ -320,7 +492,7 @@ class DTDotExporter:
     def __init__(self, config: Optional[TDDStyleConfig] = None):
         self.cfg = config or TDDStyleConfig()
 
-    def _base_header(self, root_id: str) -> List[str]:
+    def _base_header(self, root_id: str, legend_stmt: Optional[str] = None) -> List[str]:
         lines = [
             "digraph G {",
             f'  bgcolor="{"transparent" if self.cfg.transparent_bg else "white"}";',
@@ -329,6 +501,8 @@ class DTDotExporter:
             f'  node [fontname="{self.cfg.font_name}", fontsize={self.cfg.font_size}, penwidth=1.2];',
             f'  edge [fontname="{self.cfg.font_name}", fontsize={self.cfg.edge_font_size}, color="{self.cfg.edge_color}", penwidth=1.2];',
         ]
+        if legend_stmt and self.cfg.legend_position == "top-left":
+            lines.append(legend_stmt)
         if self.cfg.show_root_arrow:
             lines.append("  __root_entry__ [shape=point, width=0.01, height=0.01, style=invis];")
             lines.append(f"  __root_entry__ -> {root_id} [arrowsize=0.8];")
@@ -353,18 +527,22 @@ class DTDotExporter:
             num_templates=max(1, num_templates),
             detected_offset=LabelFormatter.infer_offset(labels),
         )
+        used_vars = LabelFormatter.extract_used_var_indices(labels)
+        legend_stmt = fmt.format_legend_node(used_vars)
         matched_nodes = (
             self._match_templates_on_dt(dt_root, tdd)
             if (tdd is not None and self.cfg.highlight_dt_templates)
             else {}
         )
 
-        lines = self._base_header("0")
+        lines = self._base_header("0", legend_stmt=legend_stmt)
         counter = [0]
+        nodes_by_depth: Dict[int, List[Union[int, str]]] = {}
 
-        def walk(node) -> int:
+        def walk(node, depth: int = 0) -> int:
             nid = counter[0]
             counter[0] += 1
+            nodes_by_depth.setdefault(depth, []).append(nid)
 
             if node.is_leaf():
                 raw_acts = node.actual_label if isinstance(node.actual_label, list) else [node.actual_label]
@@ -389,18 +567,27 @@ class DTDotExporter:
             # In dtControl: children[0] is True (solid), children[1] is False (dotted)
             true_child, false_child = node.children[0], node.children[1]
             if self.cfg.dt_match_tdd_branch_order:
-                false_id = walk(false_child)
-                true_id = walk(true_child)
+                false_id = walk(false_child, depth + 1)
+                true_id = walk(true_child, depth + 1)
                 lines.append(f"  {nid} -> {false_id} [style=dotted];")
                 lines.append(f"  {nid} -> {true_id} [style=solid];")
             else:
-                true_id = walk(true_child)
-                false_id = walk(false_child)
+                true_id = walk(true_child, depth + 1)
+                false_id = walk(false_child, depth + 1)
                 lines.append(f"  {nid} -> {true_id} [style=solid];")
                 lines.append(f"  {nid} -> {false_id} [style=dotted];")
             return nid
 
-        walk(dt_root)
+        walk(dt_root, 0)
+
+        if legend_stmt:
+            max_depth = max(nodes_by_depth.keys(), default=0)
+            target_depth = 1 if max_depth >= 1 else 0
+            anchor_ids = nodes_by_depth.get(target_depth, [])
+            if self.cfg.legend_position == "top-right":
+                lines.append(legend_stmt)
+            lines.extend(_format_legend_rank_constraints(self.cfg.legend_position, anchor_ids))
+
         lines.append("}")
         dot_src = "\n".join(lines) + "\n"
         Path(output_path).write_text(dot_src, encoding="utf-8")
@@ -430,7 +617,6 @@ class DTDotExporter:
                 return match_subtree(dt_node, sub_troot)
 
             # 3. Direct leaf child preserved on template root by tdd.make_template()
-            #    (acts as an exit port for any leaf, or matches an identical concrete leaf)
             if tpl_node.is_leaf():
                 return [] if dt_node.is_leaf() else None
 
@@ -483,7 +669,7 @@ class _JsonTreeNode:
         actions: Optional[Union[str, List[str]]] = None,
     ):
         self.actual_label = actions
-        self.var_names: Optional[Dict[int, str]] = None
+        self.var_names: Optional[Dict[int, VariableSpec]] = None
         if actions is not None:
             self.split = None
             self.children = {}
@@ -524,13 +710,13 @@ def load_tree_from_json(path: str) -> _JsonTreeNode:
 
     root_node = parse(root_data)
     if isinstance(data, dict) and isinstance(data.get("variables"), dict):
-        parsed_vars: Dict[int, str] = {}
+        parsed_vars: Dict[int, VariableSpec] = {}
         for k, v in data["variables"].items():
             m = re.match(r"^x\[(\d+)\]$", str(k).strip())
             if m:
-                parsed_vars[int(m.group(1))] = str(v)
+                parsed_vars[int(m.group(1))] = parse_variable_spec(v)
             elif str(k).isdigit():
-                parsed_vars[int(k)] = str(v)
+                parsed_vars[int(k)] = parse_variable_spec(v)
         root_node.var_names = parsed_vars
     return root_node
 
