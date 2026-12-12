@@ -37,6 +37,7 @@ class TDDStyleConfig:
     show_node_ids: bool = False                  # Set True only when debugging node IDs
     max_leaf_actions: int = 3                    # Collapse leaf sets larger than this into "{N actions}"
     show_template_index: Optional[bool] = None   # None = auto (show t_0 only if >1 template exists)
+    var_names: Optional[Union[Dict[int, str], List[str]]] = None  # Optional human-readable names for x[i]
 
     # Decision Tree options
     dt_match_tdd_branch_order: bool = True       # True: False (dotted) left, True (solid) right
@@ -62,6 +63,14 @@ class TDDStyleConfig:
         return self.palette[tid % len(self.palette)]
 
 
+def _escape_html(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 class LabelFormatter:
     """Formats raw TDD/DT node labels into clean Graphviz HTML or text labels."""
 
@@ -72,6 +81,12 @@ class LabelFormatter:
         self.cfg = config
         self.num_templates = num_templates
         self.offset = config.var_index_offset if config.var_index_offset is not None else detected_offset
+        if isinstance(config.var_names, list):
+            self.var_map: Dict[int, str] = {i: name for i, name in enumerate(config.var_names)}
+        elif isinstance(config.var_names, dict):
+            self.var_map = dict(config.var_names)
+        else:
+            self.var_map = {}
 
     @staticmethod
     def infer_offset(labels: Iterable[str]) -> int:
@@ -105,10 +120,16 @@ class LabelFormatter:
         op = m.group(3)
         thresh = self._clean_number(m.group(4))
         prefix = self._prefix(node_id)
+        custom_name = self.var_map.get(raw_idx)
 
         if self.cfg.label_style == "math":
-            html_op = "&le;" if op == "<=" else ("&ge;" if op == ">=" else op)
+            html_op = "&le;" if op == "<=" else ("&ge;" if op == ">=" else _escape_html(op))
+            if custom_name:
+                return f"<{prefix}<I>{_escape_html(custom_name)}</I> {html_op} {thresh}>"
             return f"<{prefix}<I>x</I><SUB>{idx}</SUB> {html_op} {thresh}>"
+
+        if custom_name:
+            return f'"{prefix}{custom_name} {op} {thresh}"'
         if self.cfg.label_style == "dtcontrol":
             return f'"{prefix}var{idx} {op} {thresh}"'
         return f'"{prefix}x[{idx}] {op} {thresh}"'
@@ -120,10 +141,14 @@ class LabelFormatter:
             return f'"{prefix}{{{len(cleaned)} actions}}"'
 
         if self.cfg.label_style == "math":
-            items = ", ".join(f"&alpha;<SUB>{a}</SUB>" for a in cleaned)
+            def fmt_act(a: str) -> str:
+                if a.isdigit():
+                    return f"&alpha;<SUB>{a}</SUB>"
+                return _escape_html(a)
+            items = ", ".join(fmt_act(a) for a in cleaned)
             return f"<{prefix}{{{items}}}>"
         if self.cfg.label_style == "dtcontrol":
-            items = ", ".join(f"act{a}" for a in cleaned)
+            items = ", ".join(f"act{a}" if a.isdigit() else a for a in cleaned)
             return f'"{prefix}{items}"'
         return f'"{prefix}{{{", ".join(cleaned)}}}"'
 
@@ -393,12 +418,29 @@ class DTDotExporter:
             return (raw_idx, m.group(3), float(m.group(4)))
 
         def match_subtree(dt_node, tpl_node) -> Optional[List[int]]:
-            if tpl_node.is_leaf() and tpl_node.label.startswith("t"):
-                return []  # template exit port matches any continuation
-            if dt_node.is_leaf() or tpl_node.is_leaf():
+            # 1. Template exit port (e.g. "t0-0:1") matches any continuation (leaf or subtree)
+            if tpl_node.is_leaf() and LabelFormatter._TEMPLATE_EXIT_RE.match(tpl_node.label.strip()):
+                return []
+
+            # 2. Nested template call inside another template definition: expand recursively
+            if tpl_node.is_template():
+                sub_troot = tdd.template_store.get(tpl_node.template_id)
+                if sub_troot is None:
+                    return None
+                return match_subtree(dt_node, sub_troot)
+
+            # 3. Direct leaf child preserved on template root by tdd.make_template()
+            #    (acts as an exit port for any leaf, or matches an identical concrete leaf)
+            if tpl_node.is_leaf():
+                return [] if dt_node.is_leaf() else None
+
+            if dt_node.is_leaf():
                 return None
+
             if norm_constraint(dt_node.split.print_c()) != norm_constraint(tpl_node.label):
                 return None
+
+            # In dtControl: children[1] is False (TDD branch 0), children[0] is True (TDD branch 1)
             left_ids = match_subtree(dt_node.children[1], tpl_node.children[0])
             if left_ids is None:
                 return None
@@ -424,87 +466,74 @@ class DTDotExporter:
 
 class _JsonSplit:
     def __init__(self, expr: str):
-        self._expr = expr
+        self.expr = expr
 
     def print_c(self) -> str:
-        return self._expr
+        return self.expr
 
 
 class _JsonTreeNode:
-    def __init__(self, split_expr: str | None = None, true_child=None, false_child=None, labels=None):
-        self.split = _JsonSplit(split_expr) if split_expr is not None else None
-        self.actual_label = list(labels) if labels is not None else None
-        # dtControl convention: children[1] = True branch, children[0] = False branch
-        self.children = {1: true_child, 0: false_child} if split_expr is not None else {}
+    """Duck-typed DecisionTree node compatible with dt2dd() and DTDotExporter."""
+
+    def __init__(
+        self,
+        expr: str = "",
+        true_branch: Optional["_JsonTreeNode"] = None,
+        false_branch: Optional["_JsonTreeNode"] = None,
+        actions: Optional[Union[str, List[str]]] = None,
+    ):
+        self.actual_label = actions
+        self.var_names: Optional[Dict[int, str]] = None
+        if actions is not None:
+            self.split = None
+            self.children = {}
+        else:
+            self.split = _JsonSplit(expr)
+            # dtControl convention: 0 = True (solid), 1 = False (dotted)
+            self.children = {0: true_branch, 1: false_branch}
 
     def is_leaf(self) -> bool:
-        return self.split is None
+        return self.actual_label is not None
 
 
-def load_tree_from_json(path: str | Path) -> _JsonTreeNode:
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+def load_tree_from_json(path: str) -> _JsonTreeNode:
+    """Loads a custom decision tree from a JSON file (supports optional 'variables' and 'tree' wrapper)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    root_data = data["tree"] if (isinstance(data, dict) and "tree" in data) else data
 
-    # Allow optional metadata wrapper: {"description": ..., "variables": {...}, "tree": {...}}
-    root_data = data["tree"] if isinstance(data, dict) and "tree" in data else data
-
-    def parse(node, loc: str = "root") -> _JsonTreeNode:
-        # 1. Compact leaf: ["action_a", ...]
+    def parse(node: Any, loc: str = "root") -> _JsonTreeNode:
+        if isinstance(node, (int, float, str)):
+            return _JsonTreeNode(actions=str(node).removeprefix("act"))
         if isinstance(node, list):
             if not node:
-                raise ValueError(f"Empty leaf action list at '{loc}'")
-            return _JsonTreeNode(labels=[str(x) for x in node])
-
-        if not isinstance(node, dict):
-            raise ValueError(f"Expected dict or list at '{loc}', got {type(node).__name__}")
-
-        # 2. Native dtControl JSON format: {"split": {...} | null, "actual_label": ..., "children": [...]}
-        if "children" in node or "actual_label" in node:
-            split_obj = node.get("split")
-            if split_obj is None:
-                labels = node.get("actual_label")
-                if not labels:
-                    raise ValueError(f"Leaf node at '{loc}' has empty 'actual_label'")
-                return _JsonTreeNode(labels=[str(x) for x in labels])
-
-            if isinstance(split_obj, str):
-                expr = split_obj
-            elif isinstance(split_obj, dict):
-                lhs = split_obj.get("lhs", {})
-                vars_ = lhs.get("variables", [])
-                coeffs = lhs.get("coefficients", [1.0])
-                rhs = split_obj.get("rhs")
-                if len(vars_) == 1 and coeffs[0] == 1.0:
-                    expr = f"x[{vars_[0]}] <= {float(rhs)}"
-                else:
-                    terms = " + ".join(f"{c}*x[{v}]" for c, v in zip(coeffs, vars_))
-                    expr = f"{terms} <= {float(rhs)}"
-            else:
-                raise ValueError(f"Unsupported 'split' format at '{loc}'")
-
-            children = node.get("children", [])
-            if len(children) != 2:
-                raise ValueError(f"Decision node at '{loc}' must have exactly 2 children")
+                raise ValueError(f"Empty action list at '{loc}'")
+            toks = [str(x).removeprefix("act") for x in node]
+            return _JsonTreeNode(actions=toks[0] if len(toks) == 1 else toks)
+        if isinstance(node, dict):
+            if "actions" in node or "leaf" in node:
+                return parse(node.get("actions", node.get("leaf")), loc)
+            missing = [k for k in ("split", "true", "false") if k not in node]
+            if missing:
+                raise ValueError(f"Node at '{loc}' is missing required keys: {missing}")
             return _JsonTreeNode(
-                split_expr=expr,
-                true_child=parse(children[0], f"{loc}.children[0]"),
-                false_child=parse(children[1], f"{loc}.children[1]"),
+                expr=str(node["split"]),
+                true_branch=parse(node["true"], f"{loc}.true"),
+                false_branch=parse(node["false"], f"{loc}.false"),
             )
+        raise ValueError(f"Unsupported node at '{loc}': {type(node).__name__}")
 
-        # 3. Compact slide JSON format: {"split": "x[0] <= 0.5", "true": ..., "false": ...}
-        missing = [k for k in ("split", "true", "false") if k not in node]
-        if missing:
-            raise ValueError(f"Node at '{loc}' is missing required keys: {missing}")
-        if not isinstance(node["split"], str):
-            raise ValueError(f"'split' at '{loc}' must be a predicate string like 'x[0] <= 0.5'")
+    root_node = parse(root_data)
+    if isinstance(data, dict) and isinstance(data.get("variables"), dict):
+        parsed_vars: Dict[int, str] = {}
+        for k, v in data["variables"].items():
+            m = re.match(r"^x\[(\d+)\]$", str(k).strip())
+            if m:
+                parsed_vars[int(m.group(1))] = str(v)
+            elif str(k).isdigit():
+                parsed_vars[int(k)] = str(v)
+        root_node.var_names = parsed_vars
+    return root_node
 
-        return _JsonTreeNode(
-            split_expr=node["split"],
-            true_child=parse(node["true"], f"{loc}.true"),
-            false_child=parse(node["false"], f"{loc}.false"),
-        )
-
-    return parse(root_data)
 
 def _parse_action_list(raw_label: str) -> List[str]:
     try:

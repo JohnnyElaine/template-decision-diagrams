@@ -285,6 +285,7 @@ parser.add_argument('--slides', action='store_true', help='Shorthand to generate
 parser.add_argument('--label-style', choices=['math', 'code', 'dtcontrol'], default='math', help='Label formatting style for PDFs')
 parser.add_argument('--index-offset', type=int, default=None, help='Variable index offset (None = auto-detect 0-based vs 1-based)')
 parser.add_argument('--show-ids', action='store_true', help='Show internal node IDs in labels for debugging')
+parser.add_argument('--var-names', type=str, default=None, help='Comma-separated variable names for x[0],x[1],... (overrides JSON/dataset metadata)')
 
 # Parse the arguments
 args = parser.parse_args()
@@ -375,10 +376,19 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 		if want_dt_hl and args.iso < 0:
 			print("Note: --highlight-dt-templates requested without --iso; no templates were factored.")
 
+		var_names = None
+		if args.var_names:
+			var_names = [v.strip() for v in args.var_names.split(",")]
+		elif args.tree_file and getattr(tree_root, "var_names", None):
+			var_names = tree_root.var_names
+		elif not args.tree_file and suite.datasets:
+			var_names = suite.datasets[0].x_metadata.get("variables")
+
 		base_cfg = TDDStyleConfig(
 		    label_style=args.label_style,
 		    var_index_offset=args.index_offset,
 		    show_node_ids=args.show_ids,
+		    var_names=var_names,
 		)
 
 		# 1. Plain Decision Tree -> Entropy.pdf
