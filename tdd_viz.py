@@ -292,28 +292,6 @@ class LabelFormatter:
         )
 
 
-def _format_legend_rank_constraints(
-    position: str,
-    anchor_ids: List[Union[int, str]],
-    node_name: str = "__legend__",
-) -> List[str]:
-    """Anchors the legend on the upper-tree rank and enforces strict left or right placement."""
-    if not anchor_ids:
-        return []
-    peers = " ".join(str(nid) for nid in anchor_ids)
-    if position == "top-left":
-        return [
-            f"  {{ rank=same; {node_name}; {peers}; }}",
-            f"  {node_name} -> {anchor_ids[0]} [style=invis];",
-        ]
-    if position == "top-right":
-        return [
-            f"  {{ rank=same; {peers}; {node_name}; }}",
-            f"  {anchor_ids[-1]} -> {node_name} [style=invis];",
-        ]
-    return []
-
-
 class TDDDotExporter:
     """Exports a TDD instance to styled Graphviz DOT."""
 
@@ -335,12 +313,6 @@ class TDDDotExporter:
         used_vars = LabelFormatter.extract_used_var_indices(labels)
         legend_stmt = fmt.format_legend_node(used_vars)
         template_arities = self._collect_template_arities(tdd, root)
-        depth_map, left_to_right_order = self._compute_depths(root)
-        max_depth = max(depth_map.values(), default=0)
-        target_depth = 1 if max_depth >= 1 else 0
-        anchor_ids: List[Union[int, str]] = [
-            nid for nid in left_to_right_order if depth_map.get(nid) == target_depth
-        ]
 
         lines: List[str] = [
             "digraph G {",
@@ -388,38 +360,29 @@ class TDDDotExporter:
             else:
                 lines.extend(f"  {line}" for line in body)
 
-        # Keep template definition headers aligned with the main diagram's root instead of floating above it
-        if template_headers:
-            lines.append(f"  {{ rank=same; {root.id}; {' '.join(template_headers)}; }}")
+        if legend_stmt and self.cfg.legend_position == "top-right":
+            lines.append(legend_stmt)
 
-        if legend_stmt:
-            if self.cfg.legend_position == "top-right":
-                lines.append(legend_stmt)
-            lines.extend(_format_legend_rank_constraints(self.cfg.legend_position, anchor_ids))
+        # Fallback top-rank alignment if compiled directly with `dot` without render_dot_to_pdf()
+        top_peers: List[str] = []
+        if legend_stmt and self.cfg.legend_position == "top-left":
+            top_peers.append("__legend__")
+        top_peers.append(str(root.id))
+        top_peers.extend(template_headers)
+        if legend_stmt and self.cfg.legend_position == "top-right":
+            top_peers.append("__legend__")
+        if len(top_peers) > 1:
+            lines.append(f"  {{ rank=same; {' '.join(top_peers)}; }}")
+            if legend_stmt and self.cfg.legend_position == "top-left":
+                lines.append(f"  __legend__ -> {root.id} [style=invis];")
+            elif legend_stmt and self.cfg.legend_position == "top-right":
+                right_anchor = template_headers[-1] if template_headers else str(root.id)
+                lines.append(f"  {right_anchor} -> __legend__ [style=invis];")
 
         lines.append("}")
         dot_source = "\n".join(lines) + "\n"
         Path(output_path).write_text(dot_source, encoding="utf-8")
         return dot_source
-
-    @staticmethod
-    def _compute_depths(root) -> Tuple[Dict[int, int], List[int]]:
-        """Computes longest-path depth from root and left-to-right discovery order."""
-        depths: Dict[int, int] = {}
-        order: List[int] = []
-        seen: Set[int] = set()
-
-        def walk(n, d: int):
-            if n.id not in seen:
-                seen.add(n.id)
-                order.append(n.id)
-            if d > depths.get(n.id, -1):
-                depths[n.id] = d
-            for _, child in sorted(n.children.items()):
-                walk(child, d + 1)
-
-        walk(root, 0)
-        return depths, order
 
     def _collect_template_arities(self, tdd, root) -> Dict[int, int]:
         arities: Dict[int, int] = {}
@@ -537,12 +500,10 @@ class DTDotExporter:
 
         lines = self._base_header("0", legend_stmt=legend_stmt)
         counter = [0]
-        nodes_by_depth: Dict[int, List[Union[int, str]]] = {}
 
-        def walk(node, depth: int = 0) -> int:
+        def walk(node) -> int:
             nid = counter[0]
             counter[0] += 1
-            nodes_by_depth.setdefault(depth, []).append(nid)
 
             if node.is_leaf():
                 raw_acts = node.actual_label if isinstance(node.actual_label, list) else [node.actual_label]
@@ -567,26 +528,27 @@ class DTDotExporter:
             # In dtControl: children[0] is True (solid), children[1] is False (dotted)
             true_child, false_child = node.children[0], node.children[1]
             if self.cfg.dt_match_tdd_branch_order:
-                false_id = walk(false_child, depth + 1)
-                true_id = walk(true_child, depth + 1)
+                false_id = walk(false_child)
+                true_id = walk(true_child)
                 lines.append(f"  {nid} -> {false_id} [style=dotted];")
                 lines.append(f"  {nid} -> {true_id} [style=solid];")
             else:
-                true_id = walk(true_child, depth + 1)
-                false_id = walk(false_child, depth + 1)
+                true_id = walk(true_child)
+                false_id = walk(false_child)
                 lines.append(f"  {nid} -> {true_id} [style=solid];")
                 lines.append(f"  {nid} -> {false_id} [style=dotted];")
             return nid
 
-        walk(dt_root, 0)
+        walk(dt_root)
 
         if legend_stmt:
-            max_depth = max(nodes_by_depth.keys(), default=0)
-            target_depth = 1 if max_depth >= 1 else 0
-            anchor_ids = nodes_by_depth.get(target_depth, [])
             if self.cfg.legend_position == "top-right":
                 lines.append(legend_stmt)
-            lines.extend(_format_legend_rank_constraints(self.cfg.legend_position, anchor_ids))
+                lines.append("  { rank=same; 0; __legend__; }")
+                lines.append("  0 -> __legend__ [style=invis];")
+            elif self.cfg.legend_position == "top-left":
+                lines.append("  { rank=same; __legend__; 0; }")
+                lines.append("  __legend__ -> 0 [style=invis];")
 
         lines.append("}")
         dot_src = "\n".join(lines) + "\n"
@@ -731,8 +693,188 @@ def _parse_action_list(raw_label: str) -> List[str]:
     return [raw_label.removeprefix("act")]
 
 
+def _strip_legend_from_dot(dot_source: str) -> Tuple[str, Optional[str], str]:
+    """Removes __legend__ and its helper rank/ordering lines so the pure tree can be laid out untouched."""
+    legend_stmt: Optional[str] = None
+    position = "top-left"
+    kept: List[str] = []
+
+    for line in dot_source.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("__legend__ ["):
+            legend_stmt = stripped
+            continue
+        if stripped.startswith("{ rank=same;") and "__legend__" in stripped:
+            if stripped.endswith("__legend__; }"):
+                position = "top-right"
+            else:
+                position = "top-left"
+            continue
+        if stripped.startswith("__legend__ ->") and "[style=invis]" in stripped:
+            position = "top-left"
+            continue
+        if "-> __legend__" in stripped and "[style=invis]" in stripped:
+            position = "top-right"
+            continue
+        kept.append(line)
+
+    return "\n".join(kept) + "\n", legend_stmt, position
+
+
+def _compute_legend_placement(
+    tree_json: Dict[str, Any],
+    legend_w: float,
+    legend_h: float,
+    position: str,
+) -> Tuple[float, float]:
+    """Computes (lx, ly) in points so legend top aligns with root top without increasing height."""
+    objects = tree_json.get("objects", [])
+    edges = tree_json.get("edges", [])
+
+    id_to_obj: Dict[int, Dict[str, Any]] = {
+        obj["_gvid"]: obj for obj in objects if "_gvid" in obj
+    }
+    name_to_obj: Dict[str, Dict[str, Any]] = {
+        obj["name"]: obj for obj in objects if "name" in obj
+    }
+
+    # Locate the tree's root node (target of __root_entry__, or first non-cluster/non-helper node)
+    root_obj: Optional[Dict[str, Any]] = None
+    entry_obj = name_to_obj.get("__root_entry__")
+    if entry_obj is not None:
+        entry_gvid = entry_obj.get("_gvid")
+        for edge in edges:
+            if edge.get("tail") == entry_gvid:
+                root_obj = id_to_obj.get(edge.get("head"))
+                if root_obj is not None:
+                    break
+
+    if root_obj is None:
+        for obj in objects:
+            name = obj.get("name", "")
+            if name != "__root_entry__" and not name.startswith("cluster_") and "pos" in obj:
+                root_obj = obj
+                break
+
+    if root_obj is None or "pos" not in root_obj:
+        return legend_w / 2.0, legend_h / 2.0
+
+    rx, ry = (float(v) for v in root_obj["pos"].split(","))
+    rw = float(root_obj.get("width", 1.0)) * 72.0
+    rh = float(root_obj.get("height", 0.5)) * 72.0
+    root_top_y = ry + rh / 2.0
+
+    # Align legend's top edge flush with the top of the root node (0 pt height increase above root)
+    ly = root_top_y - legend_h / 2.0
+    y0, y1 = ly - legend_h / 2.0, ly + legend_h / 2.0
+
+    # Collect occupied rectangles (nodes + template clusters) so the legend never overlaps them
+    obstacles: List[Tuple[float, float, float, float]] = []
+    for obj in objects:
+        name = obj.get("name", "")
+        if name == "__root_entry__":
+            continue
+        if name.startswith("cluster_") and "bb" in obj:
+            bx0, by0, bx1, by1 = (float(v) for v in obj["bb"].split(","))
+            obstacles.append((bx0, by0, bx1, by1))
+        elif "pos" in obj and "width" in obj and "height" in obj:
+            nx, ny = (float(v) for v in obj["pos"].split(","))
+            nw = float(obj["width"]) * 72.0
+            nh = float(obj["height"]) * 72.0
+            obstacles.append((nx - nw / 2.0, ny - nh / 2.0, nx + nw / 2.0, ny + nh / 2.0))
+
+    pad = 16.0  # ~0.22 in breathing room
+    if position == "top-right":
+        lx = (rx + rw / 2.0) + pad + legend_w / 2.0
+        for _ in range(20):
+            x0, x1 = lx - legend_w / 2.0, lx + legend_w / 2.0
+            hits = [
+                ox1
+                for ox0, oy0, ox1, oy1 in obstacles
+                if (x0 - pad < ox1 and x1 + pad > ox0 and y0 - pad < oy1 and y1 + pad > oy0)
+            ]
+            if not hits:
+                break
+            lx = max(hits) + pad + legend_w / 2.0
+    else:
+        lx = (rx - rw / 2.0) - pad - legend_w / 2.0
+        for _ in range(20):
+            x0, x1 = lx - legend_w / 2.0, lx + legend_w / 2.0
+            hits = [
+                ox0
+                for ox0, oy0, ox1, oy1 in obstacles
+                if (x0 - pad < ox1 and x1 + pad > ox0 and y0 - pad < oy1 and y1 + pad > oy0)
+            ]
+            if not hits:
+                break
+            lx = min(hits) - pad - legend_w / 2.0
+
+    return lx, ly
+
+
 def render_dot_to_pdf(dot_path: str, pdf_path: Optional[str] = None) -> str:
-    """Compiles a .dot file into a vector PDF using Graphviz."""
+    """Compiles a .dot file into a vector PDF, placing any variable legend flush with the tree's top."""
     out_pdf = pdf_path or str(Path(dot_path).with_suffix(".pdf"))
+    dot_source = Path(dot_path).read_text(encoding="utf-8")
+    tree_only_dot, legend_stmt, position = _strip_legend_from_dot(dot_source)
+
+    if legend_stmt is not None:
+        try:
+            # 1. Measure the pure tree layout without legend interference
+            tree_json_raw = subprocess.run(
+                ["dot", "-Tjson"],
+                input=tree_only_dot,
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout
+            tree_json = json.loads(tree_json_raw)
+
+            # 2. Measure the exact legend box dimensions
+            legend_probe = f"digraph G {{\n  node [fontname=\"Helvetica\"];\n{legend_stmt}\n}}\n"
+            legend_json_raw = subprocess.run(
+                ["dot", "-Tjson"],
+                input=legend_probe,
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout
+            legend_json = json.loads(legend_json_raw)
+            leg_obj = next(
+                o for o in legend_json.get("objects", []) if o.get("name") == "__legend__"
+            )
+            lw = float(leg_obj["width"]) * 72.0
+            lh = float(leg_obj["height"]) * 72.0
+
+            # 3. Compute top-aligned corner coordinates that never add height above the root
+            lx, ly = _compute_legend_placement(tree_json, lw, lh, position)
+
+            # 4. Get full annotated DOT from `dot` and render with `neato -n2`
+            positioned_dot = subprocess.run(
+                ["dot", "-Tdot"],
+                input=tree_only_dot,
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout
+
+            pinned_legend = legend_stmt.replace(
+                "__legend__ [",
+                f'__legend__ [pos="{lx:.2f},{ly:.2f}!", width="{lw / 72.0:.4f}", height="{lh / 72.0:.4f}", ',
+                1,
+            )
+            idx = positioned_dot.rfind("}")
+            if idx != -1:
+                final_dot = positioned_dot[:idx] + f"  {pinned_legend}\n" + positioned_dot[idx:]
+                subprocess.run(
+                    ["neato", "-n2", "-Tpdf", "-o", out_pdf],
+                    input=final_dot,
+                    text=True,
+                    check=True,
+                )
+                return out_pdf
+        except Exception:
+            pass
+
     subprocess.run(["dot", "-Tpdf", dot_path, "-o", out_pdf], check=True)
     return out_pdf
