@@ -57,12 +57,12 @@ The python script supports the following options
     translates it towards a pdf and opens it (requires `graphviz`)
 
 ## How to use for presentatioin
-All 3 PDF files.
+All 3 PDF files for mer30 experiment
 ```
-uv run python tdd.py --dataset <name> --iso 0 --dtdot --dtdot-hl --tdddot
+uv run python tdd.py --dataset mer30 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
 
 ### Create custom slides
 ```
-uv run python tdd.py --tree-file slide_example.json --iso 0 --slides
+uv run python tdd.py --tree-file avg_controller.json --iso 0 --slides
 ```
