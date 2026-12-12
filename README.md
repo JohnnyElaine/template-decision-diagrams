@@ -57,17 +57,9 @@ The python script supports the following options
     translates it towards a pdf and opens it (requires `graphviz`)
 
 ## How to use for presentatioin
-1. DT
+All 3 PDF files.
 ```
-uv run python tdd.py --iso 0 --dtdot --dataset <name>
-```
-2. DT, mark nodes that will be refactored 
-```
-uv run python tdd.py --iso 0 --dtdot --highlight-dt-templates --dataset <name> 
-```
-3. TDD
-```
-uv run python tdd.py --iso 0 --tdddot --dataset <name>
+uv run python tdd.py --dataset <name> --iso 0 --dtdot --dtdot-hl --tdddot
 ```
 
 ### Create custom slides

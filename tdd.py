@@ -8,6 +8,7 @@ from tdd_viz import (
 	load_tree_from_json,
 	render_dot_to_pdf,
 )
+from dataclasses import replace
 # change path to use dtcontrol/ directly (TODO: think of a better solution for this)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "dtcontrol"))
 
@@ -271,14 +272,19 @@ parser = argparse.ArgumentParser(description='Template DDs for dtControl')
 # Add arguments
 parser.add_argument('--dataset', default="exp", type=str, help='dtControl dataset (e.g., 10rooms, cartpole, helicopter, truck_trailer, traffic_30m)')
 parser.add_argument('--iso', type=int, default=-1, help='Factor out templates with more than K gain [default: K=infinity, i.e., no factorization]')
-parser.add_argument('--tdddot', action='store_true', help='Generate DOT/PDF file for resulting template DD')
-parser.add_argument('--dtdot', action='store_true', help='Generate DOT/PDF file for DT')
 parser.add_argument('--tree-file', type=str, default=None, help='Path to a custom JSON decision tree file (bypasses dtControl training)')
-parser.add_argument('--slides', action='store_true', help='Export all 3 slide PDFs: DT, DT (highlighted), and TDD')
+parser.add_argument('--dtdot', action='store_true', help='Generate DOT/PDF for the plain Decision Tree (Entropy.pdf)')
+parser.add_argument(
+    '--highlight-dt-templates', '--dtdot-hl',
+    dest='highlight_dt_templates',
+    action='store_true',
+    help='Generate DOT/PDF for the Decision Tree with highlighted template subtrees (Entropy_highlighted.pdf)',
+)
+parser.add_argument('--tdddot', action='store_true', help='Generate DOT/PDF for the Template Decision Diagram (Entropy_dd.pdf)')
+parser.add_argument('--slides', action='store_true', help='Shorthand to generate all 3 PDFs (--dtdot --highlight-dt-templates --tdddot)')
 parser.add_argument('--label-style', choices=['math', 'code', 'dtcontrol'], default='math', help='Label formatting style for PDFs')
 parser.add_argument('--index-offset', type=int, default=None, help='Variable index offset (None = auto-detect 0-based vs 1-based)')
 parser.add_argument('--show-ids', action='store_true', help='Show internal node IDs in labels for debugging')
-parser.add_argument('--highlight-dt-templates', action='store_true', help='Tint template subtrees in DT when using --dtdot')
 
 # Parse the arguments
 args = parser.parse_args()
@@ -288,7 +294,6 @@ aa.priority = 1
 strategies = [aa]
 dt = DecisionTree(strategies, Entropy(), 'Entropy', early_stopping=False)
 
-# --- SECTION 1: Replaces the old `if os.path.isfile(args.dataset): ... ename = ...` block ---
 if args.tree_file:
 	experiments = [args.tree_file]
 	ename = Path(args.tree_file).stem
@@ -308,7 +313,6 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 	print(f"------------- Starting experiment {exp_name} ---------------")
 	outfile.write(f"{exp_name}\t")
 
-	# --- SECTION 2: Replaces the old `suite = BenchmarkSuite(...)` + `suite.benchmark([dt])` block ---
 	if args.tree_file:
 		print(f"Loading custom tree from {args.tree_file}...")
 		tree_root = load_tree_from_json(args.tree_file)
@@ -364,35 +368,35 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 		dd_name = name + "_dd"
 		os.makedirs(os.path.dirname(name), exist_ok=True)
 
-		viz_cfg = TDDStyleConfig(
+		want_dt = args.dtdot or args.slides
+		want_dt_hl = args.highlight_dt_templates or args.slides
+		want_tdd = args.tdddot or args.slides
+
+		if want_dt_hl and args.iso < 0:
+			print("Note: --highlight-dt-templates requested without --iso; no templates were factored.")
+
+		base_cfg = TDDStyleConfig(
 		    label_style=args.label_style,
 		    var_index_offset=args.index_offset,
 		    show_node_ids=args.show_ids,
-		    highlight_dt_templates=args.highlight_dt_templates,
 		)
 
-		if args.slides:
-			# 1. Plain Decision Tree
-			cfg_plain = TDDStyleConfig(**{**viz_cfg.__dict__, "highlight_dt_templates": False})
+		# 1. Plain Decision Tree -> Entropy.pdf
+		if want_dt:
+			cfg_plain = replace(base_cfg, highlight_dt_templates=False)
 			DTDotExporter(cfg_plain).export_from_tree(tree_root, f"{name}.dot")
 			render_dot_to_pdf(f"{name}.dot")
 
-			# 2. Decision Tree with matching template highlights
-			cfg_hl = TDDStyleConfig(**{**viz_cfg.__dict__, "highlight_dt_templates": True})
+		# 2. Highlighted Decision Tree -> Entropy_highlighted.pdf
+		if want_dt_hl:
+			cfg_hl = replace(base_cfg, highlight_dt_templates=True)
 			DTDotExporter(cfg_hl).export_from_tree(tree_root, f"{name}_highlighted.dot", tdd=tdd)
 			render_dot_to_pdf(f"{name}_highlighted.dot")
 
-			# 3. Factored Template Decision Diagram
-			tdd.to_dot(root, f"{dd_name}.dot", config=viz_cfg)
+		# 3. Factored Template Decision Diagram -> Entropy_dd.pdf
+		if want_tdd:
+			tdd.to_dot(root, f"{dd_name}.dot", config=base_cfg)
 			render_dot_to_pdf(f"{dd_name}.dot")
-		else:
-			if args.tdddot:
-				tdd.to_dot(root, f"{dd_name}.dot", config=viz_cfg)
-				render_dot_to_pdf(f"{dd_name}.dot")
-
-			if args.dtdot:
-				DTDotExporter(viz_cfg).export_from_tree(tree_root, f"{name}.dot", tdd=tdd)
-				render_dot_to_pdf(f"{name}.dot")
 	else:
 		outfile.write("-\n")
 		print(f"{exp_name} not found")
