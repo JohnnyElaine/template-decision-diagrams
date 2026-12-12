@@ -1,0 +1,33 @@
+{
+  "split": "x[0] <= 0.5",
+  "true": {
+    "split": "x[1] <= 0.5",
+    "true": {
+      "split": "x[2] <= 1.0",
+      "true": [0],
+      "false": [1]
+    },
+    "false": {
+      "split": "x[3] <= 0.5",
+      "true": [2],
+      "false": [3]
+    }
+  },
+  "false": {
+    "split": "x[0] <= 1.5",
+    "true": {
+      "split": "x[1] <= 0.5",
+      "true": {
+        "split": "x[2] <= 1.0",
+        "true": [1],
+        "false": [4]
+      },
+      "false": {
+        "split": "x[3] <= 0.5",
+        "true": [2],
+        "false": [5]
+      }
+    },
+    "false": [6]
+  }
+}

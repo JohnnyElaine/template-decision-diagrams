@@ -69,3 +69,8 @@ uv run python tdd.py --iso 0 --dtdot --highlight-dt-templates --dataset <name>
 ```
 uv run python tdd.py --iso 0 --tdddot --dataset <name>
 ```
+
+### Create custom slides
+```
+uv run python tdd.py --tree-file slide_example.json --iso 0 --slides
+```

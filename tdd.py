@@ -1,7 +1,13 @@
 import os, subprocess, platform, sys, argparse, time
 
-from tdd_viz import DTDotExporter, TDDDotExporter, TDDStyleConfig, render_dot_to_pdf
-
+from pathlib import Path
+from tdd_viz import (
+	DTDotExporter,
+	TDDDotExporter,
+	TDDStyleConfig,
+	load_tree_from_json,
+	render_dot_to_pdf,
+)
 # change path to use dtcontrol/ directly (TODO: think of a better solution for this)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "dtcontrol"))
 
@@ -263,14 +269,16 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 parser = argparse.ArgumentParser(description='Template DDs for dtControl')
 
 # Add arguments
-parser.add_argument('--dataset', default="exp", type=str, help='dtControl dataset (e.g., 10rooms, cartpole, helicopter, truck_trailer, traffic_30m')
+parser.add_argument('--dataset', default="exp", type=str, help='dtControl dataset (e.g., 10rooms, cartpole, helicopter, truck_trailer, traffic_30m)')
 parser.add_argument('--iso', type=int, default=-1, help='Factor out templates with more than K gain [default: K=infinity, i.e., no factorization]')
-parser.add_argument('--tdddot', action='store_true', help='Generate DOT file for resulting template DD and open PDF')
-parser.add_argument('--dtdot', action='store_true', help='Generate DOT file for DT and open PDF')
-parser.add_argument("--label-style", choices=["math", "code", "dtcontrol"], default="math", help="Label formatting style for PDFs (default: math)")
-parser.add_argument("--index-offset", type=int, default=-1, help="Variable index offset: -1 for 0-based (x_0..), 0 for 1-based (x_1..)")
-parser.add_argument("--show-ids", action="store_true", help="Show internal node IDs in labels for debugging")
-parser.add_argument("--highlight-dt-templates",action="store_true",help="Tint subtrees in the Decision Tree that match extracted TDD templates")
+parser.add_argument('--tdddot', action='store_true', help='Generate DOT/PDF file for resulting template DD')
+parser.add_argument('--dtdot', action='store_true', help='Generate DOT/PDF file for DT')
+parser.add_argument('--tree-file', type=str, default=None, help='Path to a custom JSON decision tree file (bypasses dtControl training)')
+parser.add_argument('--slides', action='store_true', help='Export all 3 slide PDFs: DT, DT (highlighted), and TDD')
+parser.add_argument('--label-style', choices=['math', 'code', 'dtcontrol'], default='math', help='Label formatting style for PDFs')
+parser.add_argument('--index-offset', type=int, default=None, help='Variable index offset (None = auto-detect 0-based vs 1-based)')
+parser.add_argument('--show-ids', action='store_true', help='Show internal node IDs in labels for debugging')
+parser.add_argument('--highlight-dt-templates', action='store_true', help='Tint template subtrees in DT when using --dtdot')
 
 # Parse the arguments
 args = parser.parse_args()
@@ -280,94 +288,116 @@ aa.priority = 1
 strategies = [aa]
 dt = DecisionTree(strategies, Entropy(), 'Entropy', early_stopping=False)
 
-if os.path.isfile(args.dataset): # read datasets experiments from file
+# --- SECTION 1: Replaces the old `if os.path.isfile(args.dataset): ... ename = ...` block ---
+if args.tree_file:
+	experiments = [args.tree_file]
+	ename = Path(args.tree_file).stem
+elif os.path.isfile(args.dataset): # read datasets experiments from file
 	with open(args.dataset, "r") as einp:
 		experiments = [line.rstrip('\n') for line in einp]
+	ename = args.dataset.split('.')[0]
 else: # otherwise only one experiment
 	experiments = [args.dataset]
+	ename = args.dataset.split('.')[0]
 
-ename = args.dataset.split('.')[0]
 outfile = open(os.path.join(OUTPUT_DIR, f'results_{ename}.txt'), "w")
-outfile.write(f"experiment\tDT\tDT inner\tDD\tDD inner\tfactor(DD)\tfactor(DD) inner\n")
+outfile.write("experiment\tDT\tDT inner\tDD\tDD inner\tfactor(DD)\tfactor(DD) inner\n")
 
-for experiment in [ e for e in experiments if len(e)>2 and e[0] != "#" ]:
-	print(f"------------- Starting experiment {experiment} ---------------")
-	# currently timeout of 3 days
-	suite = BenchmarkSuite(
-	    timeout=3 * 24 * 3600,
-	    output_folder=TREE_DIR,
-	    save_folder=os.path.join(OUTPUT_DIR, 'saved_classifiers'),
-	    output_type='dot',
-	    benchmark_file=os.path.join(OUTPUT_DIR, f'benchmark_{experiment}'),
-	    rerun=True,
-	)
-	suite.add_datasets(['dtcontrol/examples/prism', 'dtcontrol/examples/storm', 'dtcontrol/examples/cps', 'examples/tdd'], include=[experiment])
-	outfile.write(f"{experiment}\t")
+for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
+	exp_name = Path(args.tree_file).stem if args.tree_file else experiment
+	print(f"------------- Starting experiment {exp_name} ---------------")
+	outfile.write(f"{exp_name}\t")
 
-	print("Constructing DT...")
-	time_dt = time.perf_counter()
-	suite.benchmark([dt])
-	time_dd = time.perf_counter()
+	# --- SECTION 2: Replaces the old `suite = BenchmarkSuite(...)` + `suite.benchmark([dt])` block ---
+	if args.tree_file:
+		print(f"Loading custom tree from {args.tree_file}...")
+		tree_root = load_tree_from_json(args.tree_file)
+		outfile.write("-\t-\t")
+	else:
+		suite = BenchmarkSuite(
+		    timeout=3 * 24 * 3600,
+		    output_folder=TREE_DIR,
+		    save_folder=os.path.join(OUTPUT_DIR, 'saved_classifiers'),
+		    output_type='dot',
+		    benchmark_file=os.path.join(OUTPUT_DIR, f'benchmark_{experiment}'),
+		    rerun=True,
+		)
+		suite.add_datasets(
+		    ['dtcontrol/examples/prism', 'dtcontrol/examples/storm', 'dtcontrol/examples/cps', 'examples/tdd'],
+		    include=[experiment],
+		)
+		print("Constructing DT...")
+		suite.benchmark([dt])
+		tree_root = dt.root
+		if tree_root:
+			print(f'DT nodes: {dt.root.num_nodes}, DT inner nodes: {dt.root.num_inner_nodes}')
+			outfile.write(f"{dt.root.num_nodes}\t{dt.root.num_inner_nodes}\t")
 
 	time_start = time.perf_counter()
-	if dt.root:
-		print(f'DT nodes: {dt.root.num_nodes}, DT inner nodes: {dt.root.num_inner_nodes}')
-		outfile.write(f"{dt.root.num_nodes}\t{dt.root.num_inner_nodes}\t")
-		print("Starting Template DDs for dtControl...")
+	if tree_root:
+		print("Starting Template DDs...")
 
 		tdd = TDD()
-		root = dt2dd(dt.root,tdd)
+		root = dt2dd(tree_root, tdd)
 
 		ncount = tdd.nodecount(root)
 		incount = tdd.nodecount(root, inner=True)
 		print(f'DD nodes: {ncount[0]}, DD inner nodes: {incount[0]}, shared: {ncount[1]}')
 		outfile.write(f"{ncount[0]}\t{incount[0]}\t")
 
-		timestamp_merge_start = time.perf_counter()
-
 		allncount = tdd.nodecount(root)[0]
 		ncount = tdd.nodecount(root, inner=True)[0]
 		if args.iso > -1:
-			ocount = ncount + 1 # just hack to get the fixpoint computation started
+			ocount = ncount + 1
 			while ncount < ocount:
 				ocount = ncount
 				tdd.iso2template(args.iso)
-				# count total number of inner nodes
 				ncount = tdd.nodecount(root, inner=True)[0]
 				allncount = tdd.nodecount(root)[0]
 				for (_, tn) in tdd.template_store.items():
 					ncount += tdd.nodecount(tn, inner=True)[0]
 					allncount += tdd.nodecount(tn)[0]
-				# print(f'{len(tdd.node_store)}, {allncount}, {ncount}', end=" ... ", flush=True)
 		print(f'TDD nodes: {allncount}, TDD inner nodes: {ncount}')
 		outfile.write(f"{allncount}\t{ncount}\n")
 
-		name = os.path.join(TREE_DIR, "Entropy", experiment, "Entropy")
+		name = os.path.join(TREE_DIR, "Entropy", exp_name, "Entropy")
 		dd_name = name + "_dd"
+		os.makedirs(os.path.dirname(name), exist_ok=True)
 
 		viz_cfg = TDDStyleConfig(
-			label_style=args.label_style,
-			var_index_offset=args.index_offset,
-			show_node_ids=args.show_ids,
-			highlight_dt_templates=args.highlight_dt_templates,
+		    label_style=args.label_style,
+		    var_index_offset=args.index_offset,
+		    show_node_ids=args.show_ids,
+		    highlight_dt_templates=args.highlight_dt_templates,
 		)
 
-		if args.tdddot:
-			os.makedirs(os.path.dirname(dd_name), exist_ok=True)
+		if args.slides:
+			# 1. Plain Decision Tree
+			cfg_plain = TDDStyleConfig(**{**viz_cfg.__dict__, "highlight_dt_templates": False})
+			DTDotExporter(cfg_plain).export_from_tree(tree_root, f"{name}.dot")
+			render_dot_to_pdf(f"{name}.dot")
+
+			# 2. Decision Tree with matching template highlights
+			cfg_hl = TDDStyleConfig(**{**viz_cfg.__dict__, "highlight_dt_templates": True})
+			DTDotExporter(cfg_hl).export_from_tree(tree_root, f"{name}_highlighted.dot", tdd=tdd)
+			render_dot_to_pdf(f"{name}_highlighted.dot")
+
+			# 3. Factored Template Decision Diagram
 			tdd.to_dot(root, f"{dd_name}.dot", config=viz_cfg)
 			render_dot_to_pdf(f"{dd_name}.dot")
+		else:
+			if args.tdddot:
+				tdd.to_dot(root, f"{dd_name}.dot", config=viz_cfg)
+				render_dot_to_pdf(f"{dd_name}.dot")
 
-		if args.dtdot:
-			styled_dt_dot = f"{name}_styled.dot"
-			DTDotExporter(viz_cfg).export_from_tree(dt.root, styled_dt_dot, tdd=tdd)
-			render_dot_to_pdf(styled_dt_dot)
-
+			if args.dtdot:
+				DTDotExporter(viz_cfg).export_from_tree(tree_root, f"{name}.dot", tdd=tdd)
+				render_dot_to_pdf(f"{name}.dot")
 	else:
 		outfile.write("-\n")
-		print(f"{experiment} not found")
+		print(f"{exp_name} not found")
 
 	time_end = time.perf_counter()
-
 	print(f"finished in {time_end - time_start} seconds")
 
 # close results txt

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import ast
+import json
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 
 @dataclass(frozen=True)
@@ -32,10 +33,14 @@ class TDDStyleConfig:
     """Centralized visual & label configuration for slide-ready Graphviz exports."""
     # Label formatting
     label_style: str = "math"                    # "math" | "code" | "dtcontrol"
-    var_index_offset: int = -1                   # -1 maps 1-based x[4] -> 0-based x_3; 0 keeps 1-based
+    var_index_offset: Optional[int] = None       # None = auto-detect (0 if x[0] exists, else -1)
     show_node_ids: bool = False                  # Set True only when debugging node IDs
     max_leaf_actions: int = 3                    # Collapse leaf sets larger than this into "{N actions}"
     show_template_index: Optional[bool] = None   # None = auto (show t_0 only if >1 template exists)
+
+    # Decision Tree options
+    dt_match_tdd_branch_order: bool = True       # True: False (dotted) left, True (solid) right
+    highlight_dt_templates: bool = False         # True: tint isomorphic template subtrees in DT
 
     # Colors & layout
     palette: Tuple[TemplateColor, ...] = DEFAULT_PALETTE
@@ -53,9 +58,6 @@ class TDDStyleConfig:
     ranksep: float = 0.45
     nodesep: float = 0.35
 
-    dt_match_tdd_branch_order: bool = True
-    highlight_dt_templates: bool = False
-
     def color_for_template(self, tid: int) -> TemplateColor:
         return self.palette[tid % len(self.palette)]
 
@@ -66,9 +68,21 @@ class LabelFormatter:
     _CONSTRAINT_RE = re.compile(r"^(?:x\[(\d+)\]|var(\d+))\s*(<=|>=|<|>|==)\s*(.+)$")
     _TEMPLATE_EXIT_RE = re.compile(r"^t(\d+)-(\d+):(\d+)$")
 
-    def __init__(self, config: TDDStyleConfig, num_templates: int = 1):
+    def __init__(self, config: TDDStyleConfig, num_templates: int = 1, detected_offset: int = 0):
         self.cfg = config
         self.num_templates = num_templates
+        self.offset = config.var_index_offset if config.var_index_offset is not None else detected_offset
+
+    @staticmethod
+    def infer_offset(labels: Iterable[str]) -> int:
+        x_indices = []
+        for lbl in labels:
+            m = LabelFormatter._CONSTRAINT_RE.match(lbl.strip())
+            if m and m.group(1) is not None:
+                x_indices.append(int(m.group(1)))
+        if not x_indices:
+            return 0
+        return 0 if min(x_indices) == 0 else -1
 
     def _prefix(self, node_id: Optional[int]) -> str:
         return f"{node_id}: " if (self.cfg.show_node_ids and node_id is not None) else ""
@@ -76,7 +90,8 @@ class LabelFormatter:
     @staticmethod
     def _clean_number(val_str: str) -> str:
         try:
-            return f"{float(val_str):g}"  # 2.0 -> "2", 0.5 -> "0.5"
+            f = float(val_str)
+            return str(int(f)) if f.is_integer() else f"{f:g}"
         except ValueError:
             return val_str
 
@@ -86,7 +101,7 @@ class LabelFormatter:
             return f'"{self._prefix(node_id)}{raw_label}"'
 
         raw_idx = int(m.group(1) if m.group(1) is not None else m.group(2))
-        idx = raw_idx + self.cfg.var_index_offset if m.group(1) is not None else raw_idx
+        idx = raw_idx + self.offset if m.group(1) is not None else raw_idx
         op = m.group(3)
         thresh = self._clean_number(m.group(4))
         prefix = self._prefix(node_id)
@@ -100,17 +115,17 @@ class LabelFormatter:
 
     def format_leaf(self, actions: List[str], node_id: Optional[int] = None) -> str:
         prefix = self._prefix(node_id)
-        if len(actions) > self.cfg.max_leaf_actions:
-            return f'"{prefix}{{{len(actions)} actions}}"'
+        cleaned = [self._clean_number(a) for a in actions]
+        if len(cleaned) > self.cfg.max_leaf_actions:
+            return f'"{prefix}{{{len(cleaned)} actions}}"'
 
         if self.cfg.label_style == "math":
-            items = ", ".join(f"&alpha;<SUB>{a}</SUB>" for a in actions)
+            items = ", ".join(f"&alpha;<SUB>{a}</SUB>" for a in cleaned)
             return f"<{prefix}{{{items}}}>"
         if self.cfg.label_style == "dtcontrol":
-            items = ", ".join(f"act{a}" for a in actions)
+            items = ", ".join(f"act{a}" for a in cleaned)
             return f'"{prefix}{items}"'
-        items = ", ".join(actions)
-        return f'"{prefix}{{{items}}}"'
+        return f'"{prefix}{{{", ".join(cleaned)}}}"'
 
     def format_template_exit(self, raw_label: str, node_id: Optional[int] = None) -> str:
         m = self._TEMPLATE_EXIT_RE.match(raw_label.strip())
@@ -144,14 +159,23 @@ class LabelFormatter:
 
 
 class TDDDotExporter:
-    """Exports a TDD instance to styled Graphviz DOT and compiles vector PDFs."""
+    """Exports a TDD instance to styled Graphviz DOT."""
 
     def __init__(self, config: Optional[TDDStyleConfig] = None):
         self.cfg = config or TDDStyleConfig()
 
     def export(self, tdd, root, output_path: str) -> str:
         num_templates = len(tdd.template_store)
-        fmt = LabelFormatter(self.cfg, num_templates=num_templates)
+        labels = [
+            n.label
+            for n in tdd.node_store.values()
+            if not n.is_leaf() and not n.is_template()
+        ]
+        fmt = LabelFormatter(
+            self.cfg,
+            num_templates=num_templates,
+            detected_offset=LabelFormatter.infer_offset(labels),
+        )
         template_arities = self._collect_template_arities(tdd, root)
 
         lines: List[str] = [
@@ -230,9 +254,7 @@ class TDDDotExporter:
             elif pnode.label.startswith("t"):
                 lbl = fmt.format_template_exit(pnode.label, pnode.id)
             else:
-                # Fallback if actions weren't attached directly
-                parsed = _parse_action_list(pnode.label)
-                lbl = fmt.format_leaf(parsed, pnode.id)
+                lbl = fmt.format_leaf(_parse_action_list(pnode.label), pnode.id)
             out.append(f"{indent}{pnode.id} [label={lbl}, shape=none, margin=0.04];")
             return out
 
@@ -267,24 +289,8 @@ class TDDDotExporter:
         return out
 
 
-def _parse_action_list(raw_label: str) -> List[str]:
-    try:
-        val = ast.literal_eval(raw_label)
-        if isinstance(val, (list, tuple, set)):
-            return [str(x) for x in val]
-    except (ValueError, SyntaxError):
-        pass
-    return [raw_label.removeprefix("act")]
-
-
-def render_dot_to_pdf(dot_path: str, pdf_path: Optional[str] = None) -> str:
-    """Safely compiles a .dot file into a vector PDF using Graphviz."""
-    out_pdf = pdf_path or str(Path(dot_path).with_suffix(".pdf"))
-    subprocess.run(["dot", "-Tpdf", dot_path, "-o", out_pdf], check=True)
-    return out_pdf
-
 class DTDotExporter:
-    """Exports a dtControl DecisionTree (or restyles its .dot file) to match TDD styling."""
+    """Exports a dtControl DecisionTree (or custom JSON tree) to match TDD styling."""
 
     def __init__(self, config: Optional[TDDStyleConfig] = None):
         self.cfg = config or TDDStyleConfig()
@@ -304,9 +310,24 @@ class DTDotExporter:
         return lines
 
     def export_from_tree(self, dt_root, output_path: str, tdd=None) -> str:
-        """Exports directly from dtControl's in-memory DecisionTree root node."""
+        """Exports directly from an in-memory DecisionTree root node."""
         num_templates = len(tdd.template_store) if tdd is not None else 0
-        fmt = LabelFormatter(self.cfg, num_templates=max(1, num_templates))
+
+        labels: List[str] = []
+
+        def collect(n):
+            if not n.is_leaf():
+                labels.append(n.split.print_c())
+                collect(n.children[0])
+                collect(n.children[1])
+
+        collect(dt_root)
+
+        fmt = LabelFormatter(
+            self.cfg,
+            num_templates=max(1, num_templates),
+            detected_offset=LabelFormatter.infer_offset(labels),
+        )
         matched_nodes = (
             self._match_templates_on_dt(dt_root, tdd)
             if (tdd is not None and self.cfg.highlight_dt_templates)
@@ -369,8 +390,7 @@ class DTDotExporter:
             if not m:
                 return s.strip()
             raw_idx = int(m.group(1) if m.group(1) is not None else m.group(2))
-            idx = raw_idx + self.cfg.var_index_offset if m.group(1) is not None else raw_idx
-            return (idx, m.group(3), float(m.group(4)))
+            return (raw_idx, m.group(3), float(m.group(4)))
 
         def match_subtree(dt_node, tpl_node) -> Optional[List[int]]:
             if tpl_node.is_leaf() and tpl_node.label.startswith("t"):
@@ -401,51 +421,78 @@ class DTDotExporter:
         scan(dt_root)
         return matched
 
-    def restyle_dot(self, input_dot: str, output_dot: str) -> str:
-        """Restyles an existing dtControl DT .dot file (e.g. Entropy.dot) into matching TDD style."""
-        src = Path(input_dot).read_text(encoding="utf-8")
-        fmt = LabelFormatter(self.cfg, num_templates=1)
 
-        node_re = re.compile(r'^(\w+)\s*\[([^\]]+)\];\s*$', re.MULTILINE)
-        edge_re = re.compile(r'^(\w+)\s*->\s*(\w+)(?:\s*\[([^\]]+)\])?;\s*$', re.MULTILINE)
+class _JsonSplit:
+    def __init__(self, expr: str):
+        self.expr = expr
 
-        nodes: Dict[str, str] = {}
-        for m in node_re.finditer(src):
-            lbl_m = re.search(r'label="([^"]*)"', m.group(2))
-            if lbl_m:
-                nodes[m.group(1)] = lbl_m.group(1)
+    def print_c(self) -> str:
+        return self.expr
 
-        children_by_parent: Dict[str, Dict[str, str]] = {}
-        for m in edge_re.finditer(src):
-            u, v, attrs = m.group(1), m.group(2), m.group(3) or ""
-            branch_m = re.search(r'label="(True|False)"', attrs)
-            if branch_m:
-                children_by_parent.setdefault(u, {})[branch_m.group(1)] = v
 
-        root_id = next(iter(nodes.keys()), "0")
-        lines = self._base_header(root_id)
+class _JsonTreeNode:
+    """Duck-typed DecisionTree node compatible with dt2dd() and DTDotExporter."""
 
-        for nid, raw in nodes.items():
-            num_id = int(nid) if nid.isdigit() else None
-            if raw.startswith("act"):
-                actions = [a.strip().removeprefix("act") for a in raw.split(",")]
-                lbl = fmt.format_leaf(actions, num_id)
-                lines.append(f"  {nid} [label={lbl}, shape=none, margin=0.04];")
-            else:
-                lbl = fmt.format_decision(raw, num_id)
-                lines.append(
-                    f'  {nid} [label={lbl}, shape=box, style="rounded,filled", '
-                    f'fillcolor="{self.cfg.decision_fill}", color="{self.cfg.decision_border}"];'
-                )
+    def __init__(
+        self,
+        expr: str = "",
+        true_branch: Optional["_JsonTreeNode"] = None,
+        false_branch: Optional["_JsonTreeNode"] = None,
+        actions: Optional[Union[str, List[str]]] = None,
+    ):
+        self.actual_label = actions
+        if actions is not None:
+            self.split = None
+            self.children = {}
+        else:
+            self.split = _JsonSplit(expr)
+            # dtControl convention: 0 = True (solid), 1 = False (dotted)
+            self.children = {0: true_branch, 1: false_branch}
 
-        order = ("False", "True") if self.cfg.dt_match_tdd_branch_order else ("True", "False")
-        for u, branches in children_by_parent.items():
-            for branch in order:
-                if branch in branches:
-                    style = "dotted" if branch == "False" else "solid"
-                    lines.append(f"  {u} -> {branches[branch]} [style={style}];")
+    def is_leaf(self) -> bool:
+        return self.actual_label is not None
 
-        lines.append("}")
-        dot_src = "\n".join(lines) + "\n"
-        Path(output_dot).write_text(dot_src, encoding="utf-8")
-        return dot_src
+
+def load_tree_from_json(path: str) -> _JsonTreeNode:
+    """Loads a custom decision tree from a JSON file."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+
+    def parse(node: Any, loc: str = "root") -> _JsonTreeNode:
+        if isinstance(node, (int, float, str)):
+            return _JsonTreeNode(actions=str(node).removeprefix("act"))
+        if isinstance(node, list):
+            if not node:
+                raise ValueError(f"Empty action list at '{loc}'")
+            toks = [str(x).removeprefix("act") for x in node]
+            return _JsonTreeNode(actions=toks[0] if len(toks) == 1 else toks)
+        if isinstance(node, dict):
+            if "actions" in node or "leaf" in node:
+                return parse(node.get("actions", node.get("leaf")), loc)
+            missing = [k for k in ("split", "true", "false") if k not in node]
+            if missing:
+                raise ValueError(f"Node at '{loc}' is missing required keys: {missing}")
+            return _JsonTreeNode(
+                expr=str(node["split"]),
+                true_branch=parse(node["true"], f"{loc}.true"),
+                false_branch=parse(node["false"], f"{loc}.false"),
+            )
+        raise ValueError(f"Unsupported node at '{loc}': {type(node).__name__}")
+
+    return parse(data)
+
+
+def _parse_action_list(raw_label: str) -> List[str]:
+    try:
+        val = ast.literal_eval(raw_label)
+        if isinstance(val, (list, tuple, set)):
+            return [str(x) for x in val]
+    except (ValueError, SyntaxError):
+        pass
+    return [raw_label.removeprefix("act")]
+
+
+def render_dot_to_pdf(dot_path: str, pdf_path: Optional[str] = None) -> str:
+    """Compiles a .dot file into a vector PDF using Graphviz."""
+    out_pdf = pdf_path or str(Path(dot_path).with_suffix(".pdf"))
+    subprocess.run(["dot", "-Tpdf", dot_path, "-o", out_pdf], check=True)
+    return out_pdf
