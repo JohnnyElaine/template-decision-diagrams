@@ -1,0 +1,33 @@
+{
+  "description": "Warehouse AGV Fleet Meta-Controller - Selects the mission profile (charge_run, standard_shift, express_rush) that configures the onboard Speed & Safety Controller",
+  "variables": {
+    "x[0]": {
+      "label": "battery_pct",
+      "description": "remaining battery charge (%)"
+    },
+    "x[1]": {
+      "label": "pending_parcels",
+      "description": "parcels queued at the sorting chute (count)"
+    }
+  },
+  "actions": {
+    "charge_run": "mission_profile = 0 — Low battery (<= 20%): abort sorting, route to inductive charger, and cap open-aisle speed at medium/slow to conserve power.",
+    "standard_shift": "mission_profile = 1 — Normal shift (battery > 20%, backlog <= 12): standard single-parcel loop with full speed in clear aisles.",
+    "express_rush": "mission_profile = 2 — Peak rush (battery > 20%, backlog > 12): high-throughput batching that permits higher caution-zone speeds."
+  },
+  "tree": {
+    "split": "x[0] <= 20.0",
+    "true": [
+      "charge_run"
+    ],
+    "false": {
+      "split": "x[1] <= 12.0",
+      "true": [
+        "standard_shift"
+      ],
+      "false": [
+        "express_rush"
+      ]
+    }
+  }
+}

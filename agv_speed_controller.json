@@ -1,0 +1,84 @@
+{
+  "description": "Warehouse AGV Speed & Safety Controller - Deterministic speed controller illustrating template underspecification across mission profiles",
+  "variables": {
+    "x[0]": {
+      "label": "mode",
+      "description": "mode from meta-controller (0=charge_run, 1=standard_shift, 2=express_rush)"
+    },
+    "x[1]": {
+      "label": "human_dist",
+      "description": "LiDAR distance to nearest warehouse worker (m)"
+    },
+    "x[2]": {
+      "label": "intersection_dist",
+      "description": "forward radar clear distance to next intersection (m)"
+    },
+    "x[3]": {
+      "label": "battery",
+      "description": "remaining battery charge (%)"
+    }
+  },
+  "actions": {
+    "stop": "0.0 m/s — Immediate emergency halt whenever a worker is within 2.0 m.",
+    "slow": "0.5 m/s — Pedestrian-safe crawl speed near intersections or under strict energy conservation.",
+    "medium": "1.2 m/s — Balanced cruising speed for safe intersection approaches or battery-preserving transit.",
+    "fast": "2.0 m/s — Maximum transit speed in clear aisles (> 5.0 m) with no nearby workers and sufficient battery."
+  },
+  "tree": {
+    "split": "x[0] <= 0.5",
+    "true": {
+      "split": "x[1] <= 2.0",
+      "true": [
+        "stop"
+      ],
+      "false": {
+        "split": "x[2] <= 5.0",
+        "true": [
+          "slow"
+        ],
+        "false": [
+          "medium"
+        ]
+      }
+    },
+    "false": {
+      "split": "x[0] <= 1.5",
+      "true": {
+        "split": "x[1] <= 2.0",
+        "true": [
+          "stop"
+        ],
+        "false": {
+          "split": "x[2] <= 5.0",
+          "true": [
+            "slow"
+          ],
+          "false": [
+            "fast"
+          ]
+        }
+      },
+      "false": {
+        "split": "x[1] <= 2.0",
+        "true": [
+          "stop"
+        ],
+        "false": {
+          "split": "x[2] <= 5.0",
+          "true": [
+            "medium"
+          ],
+          "false": {
+            "split": "x[3] <= 30.0",
+            "true": [
+              "medium"
+            ],
+            "false": [
+              "fast"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
