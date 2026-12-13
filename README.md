@@ -56,13 +56,18 @@ The python script supports the following options
 - `--tdddot`: exports a dot file of the resulting hierarchical DD (with templates),
     translates it towards a pdf and opens it (requires `graphviz`)
 
-## How to use for presentatioin
+# How to use for presentatioin
 All 3 PDF files for mer30 experiment
 ```
 uv run python tdd.py --dataset mer30 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
 
-### Create custom slides
+### Create DT/DTT(Highlighted)/TDD from JSON 
 ```
 uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
+```
+
+### Conceptual Figures for slides
+```
+dot -Tsvg intro_roadmap.dot -o intro_roadmap.svg
 ```

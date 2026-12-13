@@ -1,15 +1,24 @@
 ### Title Slide
 Template Decision Diagrams for Meta Control and Explainability
 Name & Date
+xAI
+
+Image: 
+Action List | Lookup Table --> Decision Tree (dtControl) --> Template DD (This paper) --> dtControl2+ε
+|
+|
+V
+Predicate Decision Diagrams
+
 # Chapter 1: Motivation
 ### Recap: Controller
 TODO: briefly what a controller is
 (e.g. the program adjusting speed for a self-driving vehicle)
 ### Motivation
 **Context:** 
-Requirement: Systems must be explainable.
-Problem: Controllers are no longer created by hand. 
-Instead they are generated using tools, in a process called "Automated Controller Synthesis".
+Cyber-Phsical systems often utilize Controllers
+These Controllers are no longer created by hand. Instead they are generated using tools, in a process called "Automated Controller Synthesis".
+New Requirement: Systems must be explainable.
 The synthetically generated Controllers work well, but they are not explainable at all.
 
 ### Recap: Automated Controller Synthesis
@@ -55,34 +64,51 @@ The warehouse robot transports and sorts packages.
 Evaluate Requirement: Robot does not drive into people.
 ### Example: DT
 agv_speed_controller/Entropy.pdf
+
+**Context:** Explain generally how these DT operates. Give an example of a branch.
+
 ### Example: DT (Highlighted)
 agv_speed_controller/Entropy_highlighted.pdf
-### Example: TDD
-agv_speed_controller/Entropy_dd.pdf
-### Example: TDD, Why is a standard DD not enough
-*agv_speed_controller/Entropy_dd.pdf with failing branches highlighted*
 
+**Context:** Identifying duplicate structures.
+
+### Example: DT (Highlighted), Why is a standard DD not enough
+*agv_speed_controller/Entropy_highlighted.pdf with failing branches highlighted*
+
+**Context:**
 Standard DD: Merge subtrees only when they are 100% identical—same predicates and same leaf actions.
+We have different leaf actions here.
 
 Why They Fail Here:
     Branch 0 ends in (stop, slow, medium)
     Branch 1 ends in (stop, slow, fast)
     Branch 2 ends in (stop, medium, battery_check)
 
-This template feature is called *underspecification*. The template leaves the result open to the caller.
+
+
+### Example: TDD
+agv_speed_controller/Entropy_dd.pdf
+
+**Context:** The resulting TDD.
+This template feature is called *underspecification*. The template leaves the result open to the caller, thus we can extract the duplicate
+sub-trees.
+
 
 ### Who decides the mode of the AGV?
-The Meta-Controller
+The Meta Control System (A Controller that controls controllers).
+*Meta Controller figure*
+*Figure 2 from paper*
 
-### Recap: Meta Controller
-TODO: Evaluate if we need this.
-Explain what meta controller is. (Ship analogy, Captain make major decisions, while crew member concentrates on a single task)
-*Figure from paper*
+**Context:** You might have noticed that the Controller changes its decision based on the mode it is currently in.
+But the question arises, who decides the current active mode? --> The Meta Control System, i.e. a Controller that controls another controller.
+
+Ship analogy: Captain (Meta Controller) makes high level decisions, while crew members (Managed Controller) concentrates on a single task).
+
 # Chapter 3: Technicalities
 ### How do we actually convert DT -> TDD
 Technical Background. Explain the algorithm.
 
-Perhaps give a step by step example. (We can use the PDFs from before and annotate them)
+Give a step by step example. (We can use the PDFs from before and annotate them in a certain way)
 
 ### Benchmark Results
 Only include most relevant.
@@ -91,7 +117,14 @@ Only include most relevant.
 
 **TDD not always possible:** As seen with the benchmark, some DTs have no templates to extract.
 
-# Chapter X: Adjacent research (Optional if we have enough time )
+# Chapter 4: Thoughts and alternatives
+### More Explainable?
+
+**Contenxt:** Is this approach actually more explainable? There is no definitive metric to measure explainability.
+In this paper the number of nodes was used as the metrics, but there are many different metrics available to use as a measure.
+Ultimately explainability is also heavily subjective. So this is another area where more research is needed.
+
+# Chapter 5: Adjacent research (Optional if we have enough time )
 ### Explaining Control Policies through Predicate Decision Diagrams
 **Context:**  A paper by one of the original authors.
 ### dtControl2+ε: Trading Optimality for Explainability in MDPs via Decision Trees
