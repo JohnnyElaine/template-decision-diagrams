@@ -59,15 +59,25 @@ The python script supports the following options
 # How to use for presentatioin
 All 3 PDF files for mer30 experiment
 ```
-uv run python tdd.py --dataset mer30 --iso 0 --dtdot --dtdot-hl --tdddot
+uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
+DT for the triangle-tireworld.9 experiment
+```
+uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot
+```
+
 
 ### Create DT/DTT(Highlighted)/TDD from JSON 
 ```
 uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
 ```
 
-### Conceptual Figures for slides
+### Conceptual Figures for slides\
+SVG
 ```
 dot -Tsvg intro_roadmap.dot -o intro_roadmap.svg
+```
+PDF
+```
+dot -Tpdf intro_roadmap.dot -o intro_roadmap.pdf
 ```

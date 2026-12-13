@@ -1,0 +1,61 @@
+digraph AgvScenario {
+  bgcolor="transparent";
+  rankdir=LR;
+  nodesep=0.50;
+  ranksep=0.75;
+
+  node [
+    fontname="Helvetica",
+    fontsize=12,
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#FFFFFF",
+    color="#1E293B",
+    penwidth=1.4,
+    margin="0.20,0.14"
+  ];
+
+  edge [
+    fontname="Helvetica",
+    fontsize=10,
+    color="#1E293B",
+    penwidth=1.4,
+    arrowsize=0.85
+  ];
+
+  // 1. Left: The Subject & Its Task
+  agv [
+    fillcolor="#6366F125",
+    color="#4F46E5",
+    penwidth=1.8,
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+      <TR><TD ALIGN="CENTER"><B><FONT POINT-SIZE="13" COLOR="#3730A3">Warehouse Robot (AGV)</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#1E293B">Transports &amp; sorts packages</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // 2. Center: Your Role
+  inspector [
+    fillcolor="#F8FAFC",
+    color="#1E293B",
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+      <TR><TD ALIGN="CENTER"><B><FONT POINT-SIZE="13">Safety Inspector</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#475569">(You)</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // 3. Right: The Safety Requirement
+  req [
+    fillcolor="#FEF2F2",
+    color="#DC2626",
+    penwidth=1.6,
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+      <TR><TD ALIGN="CENTER"><B><FONT POINT-SIZE="11" COLOR="#991B1B">Safety Requirement</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="11" COLOR="#0F172A"><I>&ldquo;Robot does not drive into people.&rdquo;</I></FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // Clean horizontal flow
+  agv -> inspector [label=<<FONT POINT-SIZE="9.5" COLOR="#475569"> Auditable?</FONT>>];
+  inspector -> req [style=dashed, color="#DC2626", label=<<FONT POINT-SIZE="9.5" COLOR="#991B1B"> Verify</FONT>>];
+}

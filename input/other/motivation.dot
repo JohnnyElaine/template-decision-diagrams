@@ -1,0 +1,65 @@
+digraph Motivation {
+  bgcolor="transparent";
+  rankdir=LR;
+  nodesep=0.40;
+  ranksep=0.60;
+
+  node [
+    fontname="Helvetica",
+    fontsize=12,
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#FFFFFF",
+    color="#1E293B",
+    penwidth=1.3,
+    margin="0.16,0.12"
+  ];
+
+  edge [
+    fontname="Helvetica",
+    fontsize=10,
+    color="#1E293B",
+    penwidth=1.3,
+    arrowsize=0.85
+  ];
+
+  // Bottom track: Modern Automated Controller Synthesis + The Conflict
+  subgraph cluster_now {
+    label=<<FONT POINT-SIZE="10" COLOR="#3730A3"><B>Today: Automated Controller Synthesis</B></FONT>>;
+    style="rounded,filled";
+    fillcolor="#6366F108";
+    color="#4F46E5";
+    margin=12;
+
+    acs [
+      fillcolor="#6366F130",
+      color="#4F46E5",
+      penwidth=1.8,
+      label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="CENTER"><B>Synthesis Tools</B></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#3730A3"><I>(Automated Generation)</I></FONT></TD></TR>
+      </TABLE>>
+    ];
+
+    synth_ctrl [
+      label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+        <TR><TD ALIGN="CENTER"><B>Synthesized Controller</B></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#475569">(Controls CPS Hardware)</FONT></TD></TR>
+      </TABLE>>
+    ];
+
+    conflict [
+      fillcolor="#FEF2F2",
+      color="#DC2626",
+      penwidth=1.5,
+      label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+        <TR><TD ALIGN="CENTER"><FONT COLOR="#15803D"><B>&#10003; High Performance &amp; Safe</B></FONT></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT COLOR="#B91C1C"><B>&#10007; Not Explainable</B></FONT></TD></TR>
+        <HR/>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#991B1B"><B>Conflict:</B> New safety &amp; audit rules<BR/>demand explainability!</FONT></TD></TR>
+      </TABLE>>
+    ];
+
+    acs -> synth_ctrl -> conflict;
+  }
+}

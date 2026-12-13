@@ -1,0 +1,88 @@
+digraph ExplainabilityMetrics {
+  bgcolor="transparent";
+  rankdir=LR;
+  nodesep=0.35;
+  ranksep=0.80;
+
+  node [
+    fontname="Helvetica",
+    fontsize=11,
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#FFFFFF",
+    color="#1E293B",
+    penwidth=1.3,
+    margin="0.18,0.12"
+  ];
+
+  edge [
+    fontname="Helvetica",
+    fontsize=12,
+    color="#1E293B",
+    penwidth=1.3,
+    arrowsize=0.85
+  ];
+
+  // 1. Positive factor: subtle low-alpha green (#16A34A at ~8% alpha)
+  m1 [
+    fillcolor="#16A34A14",
+    color="#16A34A80",
+    penwidth=1.4,
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+      <TR><TD ALIGN="CENTER"><B><FONT COLOR="#0F172A">Node Count (Paper's Metric)</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#166534">Smaller graph &amp; less repetition</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // 2. Negative factor: subtle low-alpha red (#DC2626 at ~7% alpha)
+  m2 [
+    fillcolor="#DC262612",
+    color="#DC262670",
+    penwidth=1.3,
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+      <TR><TD ALIGN="CENTER"><B><FONT COLOR="#0F172A">Indirection &amp; Trace Depth</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#7F1D1D">Jumping from call sites to template definitions</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // 3. Negative factor: subtle low-alpha red (#DC2626 at ~7% alpha)
+  m3 [
+    fillcolor="#DC262612",
+    color="#DC262670",
+    penwidth=1.3,
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+      <TR><TD ALIGN="CENTER"><B><FONT COLOR="#0F172A">Parameter Arity</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#7F1D1D">Mentally tracking &lang;<I>o</I><SUB>0</SUB>, &hellip;, <I>o</I><SUB><I>k</I></SUB>&rang; bindings</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // 4. Subjective / neutral factor: clean slate
+  m4 [
+    fillcolor="#F8FAFC",
+    color="#94A3B8",
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="1">
+      <TR><TD ALIGN="CENTER"><B><FONT COLOR="#0F172A">Subjective Human Factors</FONT></B></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#475569">Domain context &amp; user expertise</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // Right target: clean white card
+  goal [
+    fillcolor="#FFFFFF",
+    color="#1E293B",
+    penwidth=1.6,
+    margin="0.20,0.16",
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="2">
+      <TR><TD ALIGN="CENTER"><B><FONT POINT-SIZE="12" COLOR="#0F172A">True Explainability?</FONT></B></TD></TR>
+      <HR/>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#475569">No single definitive metric exists</FONT></TD></TR>
+      <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="9.5" COLOR="#1E293B"><B>&rarr; User studies &amp; richer metrics needed</B></FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  // Minimalist +, -, ? signs on edges
+  m1 -> goal [color="#15803D", penwidth=1.4, label=<<FONT COLOR="#166534"><B> + </B></FONT>>];
+  m2 -> goal [style=dashed, color="#B91C1C", label=<<FONT COLOR="#991B1B"><B> &minus; </B></FONT>>];
+  m3 -> goal [style=dashed, color="#B91C1C", label=<<FONT COLOR="#991B1B"><B> &minus; </B></FONT>>];
+  m4 -> goal [style=dotted, color="#64748B", label=<<FONT COLOR="#334155"><B> ? </B></FONT>>];
+}
