@@ -64,5 +64,5 @@ uv run python tdd.py --dataset mer30 --iso 0 --dtdot --dtdot-hl --tdddot
 
 ### Create custom slides
 ```
-uv run python tdd.py --tree-file avg_controller.json --iso 0 --slides
+uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
 ```
