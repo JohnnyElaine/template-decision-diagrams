@@ -396,8 +396,6 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 			var_names = _parse_cli_var_names(args.var_names)
 		elif args.tree_file and getattr(tree_root, "var_names", None):
 			var_names = tree_root.var_names
-		elif not args.tree_file and suite.datasets:
-			var_names = suite.datasets[0].x_metadata.get("variables")
 
 		base_cfg = TDDStyleConfig(
 		    label_style=args.label_style,
