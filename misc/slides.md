@@ -51,11 +51,15 @@ Tree reaches a certain size, the additional explainability of the DT is also not
 ### The solution: Template Decision Diagrams (TDD)
 Image: template_definition.dot
 
-Idea: DT contain duplicate sub-branches. Factor out these duplicates into a template.
-Template: like a function with parameters.
+Idea: DT contain duplicate decision logic. Factor out these duplicates into a template.
+Template: like a function with parameters. 
+Box Node: Usage of a template
 
 **Context:** Similar to programming, we can identify duplicate code and factor it out into a function.
 Then simply call the function multiple times.
+
+Function definition --> Template
+Function call --> Box Node
 # Chapter 2: Seeing it in action
 ### Example: Scenario
 Image1: agv_scenario.dot
@@ -75,7 +79,7 @@ Image: agv_speed_controller/Entropy_highlighted.svg
 
 **Context:** Identifying duplicate structures.
 
-### Example: DT (Highlighted), Why is a standard DD not enough
+### Example: DT (Highlighted), What about standard DD?
 Image:  *agv_speed_controller/Entropy_highlighted.svg with failing branches highlighted*
 
 **Context:**
@@ -109,11 +113,25 @@ Ship analogy: Captain (Meta Controller) makes high level decisions, while crew m
 The crew than relays important information back to the captain, which makes him adjust his decisions. This is called a self-adaptive system.
 
 # Chapter 3: Technicalities
-### How do we actually convert DT -> TDD
-Technical Background. Explain the algorithm.
-TODO: understand how the algorithm works and prepare some slides.
+### How do we actually convert DT -> TDD (1)
+Problem: Refactoring DT into an optimal TDD is an NP-Hard problem.
+So we rely on 2 Greedy Algorithms.
+1. DT -> reduced DD
+Paper implement a naive heuristic:
+iteratively: Factor out largest possible sub-tree
+stop if there are no more duplicates to factor out.
 
-Give a step by step example. (We can use the PDFs from before and annotate them in a certain way)
+### How do we actually convert DT -> TDD (2)
+#### step-by-step explanation:
+#### Phase 1
+DT -> reduced DD. (Reduced DD: A DD that cannot be reduced further, i.e. without redundancy)
+
+This is done using Post order Tree Traversal.
+
+**Bottom up approach**
+2. Perform a Post order Tree Traversal. (Post Order Traversal (1) left subtree, (2) right subtree, (3) node itself)
+
+#### Phase 2
 
 ### Benchmark Results
 Image: benchmarks_table.dot
@@ -158,3 +176,5 @@ Ultimately explainability is also heavily subjective. So this is another area wh
 3. We tried turning Controllers into DT.
 4. Large DT are still not explainable.
 5. So now we improve upon the concept of DD by turning a DT -> TDD
+
+### Discussion

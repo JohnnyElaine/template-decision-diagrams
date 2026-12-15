@@ -38,13 +38,12 @@ class TDD:
 		# simply go through all the nodes with the same label...
 		for n in [ n for n in self.node_store.values() if n.label == label and children == n.children ]:
 			return n
-		else:
-			cs = set(children.values())
-			if len(cs) == 1: # reduce if not relevant decision
-				c = cs.pop()
-				return c # return only child
-			else: # otherwise add a new node
-				return self.add_node(label,children)
+		cs = set(children.values())
+		if len(cs) == 1: # reduce if not relevant decision
+			c = cs.pop()
+			return c # return only child
+		else: # otherwise add a new node
+			return self.add_node(label,children)
 
 	# find isomorphic diagrams and turn biggest one into a template
 	# TODO: for now, simply assume matching branches (0,1,2,...)
@@ -216,10 +215,7 @@ class DNode:
 		return not self.children
 
 	def is_template(self):
-		if self.template_id == None:
-			return False
-		else:
-			return True
+		return self.template_id != None
 
 def dt2dd(dt,tdd):
 	def build_rec(dt):
