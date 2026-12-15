@@ -72,7 +72,7 @@ Introduction to TDD
 ```
 uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
 ```
-Full worked example
+Worked Example
 ```
 uv run tdd.py --tree-file input/dt/thermostat.json --iso 0 --slides --show-ids
 ```
@@ -86,4 +86,15 @@ dot -Tsvg intro_roadmap.dot -o intro_roadmap.svg
 PDF
 ```
 dot -Tpdf intro_roadmap.dot -o intro_roadmap.pdf
+```
+
+#### Generate all at the same time
+svg
+```
+input/other/render_all_svg.sh
+```
+### Full Step-by-Step worked example
+svg
+```
+input/other/worked_example/render_all_svg.sh
 ```
