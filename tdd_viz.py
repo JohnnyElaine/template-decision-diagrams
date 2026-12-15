@@ -811,6 +811,10 @@ def _compute_legend_placement(
 
     return lx, ly
 
+def render_dot_to_svg(dot_path: str, svg_path: Optional[str] = None):
+    out_svg = str(Path(dot_path).with_suffix(".svg"))
+
+    subprocess.run(["dot", "-Tsvg", dot_path, "-o", out_svg], check=True)
 
 def render_dot_to_pdf(dot_path: str, pdf_path: Optional[str] = None) -> str:
     """Compiles a .dot file into a vector PDF, placing any variable legend flush with the tree's top."""

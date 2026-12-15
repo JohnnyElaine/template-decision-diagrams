@@ -1,100 +1,96 @@
 digraph G {
   bgcolor="transparent";
-  ranksep=0.45;
-  nodesep=0.35;
-  node [fontname="Helvetica", fontsize=12, penwidth=1.2];
+  ranksep=0.55;
+  nodesep=0.45;
+  node [fontname="Helvetica", fontsize=12, penwidth=1.3];
   edge [fontname="Helvetica", fontsize=10, color="#1E293B", penwidth=1.2];
 
-  subgraph cluster_dt {
-    label="Input DT (Copy 1 [4,2,3] Factored)";
+  subgraph cluster_dd {
+    label="Maximal Isomorphic Subdiagrams Found by find_max_iso(4, 8)";
     style="rounded,dashed";
     color="#94A3B8";
-    __dt_entry__ [shape=point, width=0.01, height=0.01, style=invis];
-    __dt_entry__ -> dt_0 [arrowsize=0.8];
-    dt_0 [label=<0: <I>x</I><SUB>0</SUB> &le; 0.5>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-    dt_1 [label=<1: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5"];
-    dt_2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5"];
-    dt_3 [label=<3: {pause}>, shape=none, margin=0.04];
-    dt_4 [label=<4: {trickle}>, shape=none, margin=0.04];
-    dt_2 -> dt_3 [style=dotted];
-    dt_2 -> dt_4 [style=solid];
-    dt_5 [label=<5: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5"];
-    dt_6 [label=<6: {pause}>, shape=none, margin=0.04];
-    dt_7 [label=<7: {trickle}>, shape=none, margin=0.04];
-    dt_5 -> dt_6 [style=dotted];
-    dt_5 -> dt_7 [style=solid];
-    dt_1 -> dt_2 [style=dotted];
-    dt_1 -> dt_5 [style=solid];
-    dt_8 [label=<8: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dt_9 [label=<9: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dt_10 [label=<10: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-    dt_11 [label=<11: {trickle}>, shape=none, margin=0.04];
-    dt_12 [label=<12: {trickle}>, shape=none, margin=0.04];
-    dt_10 -> dt_11 [style=dotted];
-    dt_10 -> dt_12 [style=solid];
-    dt_13 [label=<13: {fast}>, shape=none, margin=0.04];
-    dt_9 -> dt_10 [style=dotted];
-    dt_9 -> dt_13 [style=solid];
-    dt_14 [label=<14: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dt_15 [label=<15: {trickle}>, shape=none, margin=0.04];
-    dt_16 [label=<16: {fast}>, shape=none, margin=0.04];
-    dt_14 -> dt_15 [style=dotted];
-    dt_14 -> dt_16 [style=solid];
-    dt_8 -> dt_9 [style=dotted];
-    dt_8 -> dt_14 [style=solid];
-    dt_0 -> dt_1 [style=dotted];
-    dt_0 -> dt_8 [style=solid];
+    margin=14;
+
+    __dd_entry__ [shape=point, width=0.01, height=0.01, style=invis];
+    __dd_entry__ -> 9 [arrowsize=0.8];
+
+    9 [label=<9: <I>x</I><SUB>0</SUB> &le; 0.5>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+
+    // Copy 1: [4, 2, 3] (Indigo)
+    4 [label=<4: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.6];
+    2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.6];
+    3 [label=<3: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.6];
+
+    // Copy 2: [8, 6, 7] (Amber)
+    8 [label=<8: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706", penwidth=1.6];
+    6 [label=<6: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706", penwidth=1.6];
+    7 [label=<7: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706", penwidth=1.6];
+
+    // Leaves
+    0 [label=<0: {pause}>, shape=none, margin=0.04];
+    1 [label=<1: {trickle}>, shape=none, margin=0.04];
+    5 [label=<5: {fast}>, shape=none, margin=0.04];
+
+    9 -> 4 [style=dotted];
+    9 -> 8 [style=solid];
+
+    // Internal matched edges
+    4 -> 2 [style=dotted, color="#4F46E5", penwidth=1.5];
+    4 -> 3 [style=solid,  color="#4F46E5", penwidth=1.5];
+    8 -> 6 [style=dotted, color="#D97706", penwidth=1.5];
+    8 -> 7 [style=solid,  color="#D97706", penwidth=1.5];
+
+    // Boundary exit edges (o_0 .. o_3)
+    2 -> 0 [label=<<I>o</I><SUB>0</SUB>>, style=dotted, color="#4F46E5", fontcolor="#4F46E5"];
+    2 -> 1 [label=<<I>o</I><SUB>1</SUB>>, style=solid,  color="#4F46E5", fontcolor="#4F46E5"];
+    3 -> 0 [label=<<I>o</I><SUB>2</SUB>>, style=dotted, color="#4F46E5", fontcolor="#4F46E5"];
+    3 -> 1 [label=<<I>o</I><SUB>3</SUB>>, style=solid,  color="#4F46E5", fontcolor="#4F46E5"];
+
+    6 -> 1 [label=<<I>o</I><SUB>0</SUB>>, style=dotted, color="#B45309", fontcolor="#B45309"];
+    6 -> 5 [label=<<I>o</I><SUB>1</SUB>>, style=solid,  color="#B45309", fontcolor="#B45309"];
+    7 -> 1 [label=<<I>o</I><SUB>2</SUB>>, style=dotted, color="#B45309", fontcolor="#B45309"];
+    7 -> 5 [label=<<I>o</I><SUB>3</SUB>>, style=solid,  color="#B45309", fontcolor="#B45309"];
+
+    { rank=same; 0; 1; 5; }
+    0 -> 1 -> 5 [style=invis];
   }
 
-  subgraph cluster_dd {
-    label="TDD State (Copy 1 -> Box 4, Template 0 Created)";
+  subgraph cluster_score {
+    label="Candidate Scoring & Selection";
     style="rounded,dashed";
     color="#94A3B8";
-    __dd_entry__ [shape=point, width=0.01, height=0.01, style=invis];
-    __dd_entry__ -> dd_9 [arrowsize=0.8];
-    dd_9 [label=<9: <I>x</I><SUB>0</SUB> &le; 0.5>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-    dd_9 -> dd_4 [style=dotted];
-    dd_9 -> dd_8 [style=solid];
-    dd_4 [label=<4: <I>t</I>&lang;<I>o</I><SUB>0</SUB>, <I>o</I><SUB>1</SUB>, <I>o</I><SUB>2</SUB>, <I>o</I><SUB>3</SUB>&rang;>, shape=box, style="filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.5];
-    dd_4 -> dd_0 [label=" 0 ", style=dashed, color="#4F46E5"];
-    dd_4 -> dd_1 [label=" 1 ", style=dashed, color="#4F46E5"];
-    dd_4 -> dd_0 [label=" 2 ", style=dashed, color="#4F46E5"];
-    dd_4 -> dd_1 [label=" 3 ", style=dashed, color="#4F46E5"];
-    dd_0 [label=<0: {pause}>, shape=none, margin=0.04];
-    dd_1 [label=<1: {trickle}>, shape=none, margin=0.04];
-    dd_8 [label=<8: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dd_6 [label=<6: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dd_7 [label=<7: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
-    dd_5 [label=<5: {fast}>, shape=none, margin=0.04];
-    dd_8 -> dd_6 [style=dotted];
-    dd_8 -> dd_7 [style=solid];
-    dd_6 -> dd_1 [style=dotted];
-    dd_6 -> dd_5 [style=solid];
-    dd_7 -> dd_1 [style=dotted];
-    dd_7 -> dd_5 [style=solid];
+    margin=14;
 
-    subgraph cluster_t0 {
-      style="rounded,filled,dashed";
-      fillcolor="#6366F110";
-      color="#4F46E5";
-      penwidth=1.0;
-      margin=12;
-      t0 [label=<<I>t</I>&lang;<I>o</I><SUB>0</SUB>, <I>o</I><SUB>1</SUB>, <I>o</I><SUB>2</SUB>, <I>o</I><SUB>3</SUB>&rang;>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.4];
-      t0 -> dd_10 [style=dashed, color="#4F46E5"];
-      dd_10 [label=<10: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-      dd_10 -> dd_2 [style=dotted];
-      dd_10 -> dd_3 [style=solid];
-      dd_2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-      dd_2 -> dd_11 [style=dotted];
-      dd_2 -> dd_12 [style=solid];
-      dd_11 [label=<11: {<I>o</I><SUB>0</SUB>}>, shape=none, margin=0.04];
-      dd_12 [label=<12: {<I>o</I><SUB>1</SUB>}>, shape=none, margin=0.04];
-      dd_3 [label=<3: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
-      dd_3 -> dd_13 [style=dotted];
-      dd_3 -> dd_14 [style=solid];
-      dd_13 [label=<13: {<I>o</I><SUB>2</SUB>}>, shape=none, margin=0.04];
-      dd_14 [label=<14: {<I>o</I><SUB>3</SUB>}>, shape=none, margin=0.04];
-    }
-    { rank=same; dd_9 t0; }
+    score_table [
+      shape=plain,
+      label=<
+        <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#CBD5E1">
+          <TR>
+            <TD BGCOLOR="#F1F5F9"><FONT COLOR="#0F172A"><B>Pair</B></FONT></TD>
+            <TD BGCOLOR="#F1F5F9"><FONT COLOR="#0F172A"><B>Matched Copies</B></FONT></TD>
+            <TD BGCOLOR="#F1F5F9"><FONT COLOR="#0F172A"><B><I>c</I> &times; <I>s</I></B></FONT></TD>
+            <TD BGCOLOR="#F1F5F9"><FONT COLOR="#0F172A"><B>Gain &Delta;</B></FONT></TD>
+          </TR>
+          <TR>
+            <TD BGCOLOR="#EEF2FF"><FONT COLOR="#3730A3"><B>(4, 8)</B></FONT></TD>
+            <TD BGCOLOR="#EEF2FF"><FONT COLOR="#3730A3"><B>[4,2,3], [8,6,7]</B></FONT></TD>
+            <TD BGCOLOR="#EEF2FF"><FONT COLOR="#3730A3">2 &times; 3</FONT></TD>
+            <TD BGCOLOR="#DCFCE7"><FONT COLOR="#15803D"><B>+1 (Select)</B></FONT></TD>
+          </TR>
+          <TR>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">(2, 6)</FONT></TD>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">[2], [6]</FONT></TD>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">2 &times; 1</FONT></TD>
+            <TD BGCOLOR="#FEE2E2"><FONT COLOR="#B91C1C">&minus;1 (Reject)</FONT></TD>
+          </TR>
+          <TR>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">(3, 7)</FONT></TD>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">[3], [7]</FONT></TD>
+            <TD BGCOLOR="#FFFFFF"><FONT COLOR="#64748B">2 &times; 1</FONT></TD>
+            <TD BGCOLOR="#FEE2E2"><FONT COLOR="#B91C1C">&minus;1 (Reject)</FONT></TD>
+          </TR>
+        </TABLE>
+      >
+    ];
   }
 }

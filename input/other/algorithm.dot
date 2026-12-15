@@ -1,0 +1,73 @@
+digraph DT_to_TDD_Overview {
+  bgcolor="transparent";
+  rankdir=LR;
+  ranksep=0.55;
+  nodesep=0.45;
+  node [fontname="Helvetica", fontsize=12, penwidth=1.4];
+  edge [fontname="Helvetica", fontsize=10, color="#1E293B", penwidth=1.4, arrowsize=0.85];
+
+  // 1. Phase 1: DT -> Reduced DD
+  phase1 [
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#0EA5E914",
+    color="#0284C7",
+    penwidth=1.6,
+    margin="0.16,0.14",
+    label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3" CELLPADDING="2">
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="13" COLOR="#0369A1"><B>Phase 1: DT &rarr; Reduced DD</B></FONT></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#0284C7"><I>Single bottom-up (post-order) pass</I></FONT></TD></TR>
+        <TR><TD HEIGHT="4"></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">1. <B>Deduplicate</B> identical action leaves</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">2. <B>Merge</B> isomorphic subtrees (unique table)</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">3. <B>Eliminate</B> redundant tests (same children)</FONT></TD></TR>
+      </TABLE>
+    >
+  ];
+
+  // 2. Intermediate: Reduced DD
+  dd [
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#FFFFFF",
+    color="#1E293B",
+    margin="0.14,0.12",
+    label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3" CELLPADDING="2">
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="13" COLOR="#0F172A"><B>Reduced DD (DAG)</B></FONT></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#64748B"><I>Shared leaves &amp; identical subtrees</I></FONT></TD></TR>
+        <TR><TD HEIGHT="4"></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">&bull; No irrelevant splits</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#475569">&bull; <I>Still duplicates patterns with<BR/>  differing leaf outcomes</I></FONT></TD></TR>
+      </TABLE>
+    >
+  ];
+
+  // 3. Phase 2: Iterative Template Refactoring
+  phase2 [
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#6366F118",
+    color="#4F46E5",
+    penwidth=1.6,
+    margin="0.16,0.14",
+    label=<
+      <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="3" CELLPADDING="3">
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="13" COLOR="#3730A3"><B>Phase 2: DD &rarr; Template DD</B></FONT></TD></TR>
+        <TR><TD ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#4F46E5"><I>Iterative greedy refactoring loop</I></FONT></TD></TR>
+        <TR><TD HEIGHT="4"></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">1. <B>Search</B> top-down in lockstep for<BR/>    maximal isomorphic sub-diagrams</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">2. <B>Score</B> disjoint copies by node reduction</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">3. <B>Extract</B> best pattern into template <I>t</I>&lang;<I>o</I><SUB>0</SUB>,&hellip;,<I>o</I><SUB><I>k</I>&minus;1</SUB>&rang;</FONT></TD></TR>
+        <TR><TD ALIGN="LEFT"><FONT POINT-SIZE="11" COLOR="#1E293B">4. <B>Replace</B> copies with multi-way box nodes</FONT></TD></TR>
+        <TR><TD HEIGHT="4"></TD></TR>
+        <TR><TD ALIGN="CENTER" BGCOLOR="#E0E7FF"><FONT POINT-SIZE="10" COLOR="#3730A3"><B>Repeat steps 1&ndash;4</B> until no further node reduction is achieved</FONT></TD></TR>
+      </TABLE>
+    >
+  ];
+
+  // Main horizontal flow
+  phase1 -> dd;
+  dd -> phase2;
+}

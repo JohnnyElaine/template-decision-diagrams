@@ -61,23 +61,27 @@ All 3 PDF files for mer30 experiment
 ```
 uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
-DT for the triangle-tireworld.9 experiment
+DT for the rectangle-tireworld.11 experiment
 ```
-uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot
+uv run python tdd.py --dataset rectangle-tireworld.11 --iso 0 --dtdot
 ```
 
 
 ### Create DT/DTT(Highlighted)/TDD from JSON 
 Introduction to TDD
 ```
-uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
-```
-Worked Example
-```
-uv run tdd.py --tree-file input/dt/thermostat.json --iso 0 --slides --show-ids
+uv run tdd.py --tree-file input/dt/agv_speed_controller.json --iso 0 --slides
 ```
 
+Meta Controller
+```
+uv run tdd.py --tree-file input/dt/agv_meta_controller.json --iso 0 --slides --legend
+```
 
+Worked Example (Redundant to .dot files in /worked_example)
+```
+uv run tdd.py --tree-file input/dt/ev_charger_woked_example.json --iso 0 --slides --show-ids
+```
 ### Conceptual Figures for slides
 SVG
 ```

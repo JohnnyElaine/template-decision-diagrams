@@ -47,7 +47,7 @@ digraph G {
   }
 
   subgraph cluster_dd {
-    label="TDD State (node_store = empty)";
+    label="DD State (node_store = empty)";
     style="rounded,dashed";
     color="#94A3B8";
     dd_empty [label="(empty)", shape=none, fontcolor="#64748B"];

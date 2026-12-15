@@ -1,0 +1,67 @@
+digraph G {
+  bgcolor="transparent";
+  ranksep=0.58;
+  nodesep=0.50;
+  node [fontname="Helvetica", fontsize=12, penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=10, color="#1E293B", penwidth=1.2];
+
+  subgraph cluster_main {
+    label=<Main Diagram <I>T</I><SUB>0</SUB>>;
+    style="rounded,dashed";
+    color="#94A3B8";
+    margin=14;
+
+    __root_entry__ [shape=point, width=0.01, height=0.01, style=invis];
+    __root_entry__ -> 9 [arrowsize=0.8];
+    9 [label=<9: <I>x</I><SUB>0</SUB> &le; 0.5>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    9 -> 4 [style=dotted];
+    9 -> 8 [style=solid];
+
+    4 [label=<4: <I>t</I>&lang;<I>o</I><SUB>0</SUB>, <I>o</I><SUB>1</SUB>, <I>o</I><SUB>2</SUB>, <I>o</I><SUB>3</SUB>&rang;>, shape=box, style="filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.5, width=1.65];
+    4 -> 0 [taillabel="0", labeldistance=1.8, labelangle=-34, style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    4 -> 1 [taillabel="1", labeldistance=1.7, labelangle=-11, style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    4 -> 0 [taillabel="2", labeldistance=1.7, labelangle=11,  style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    4 -> 1 [taillabel="3", labeldistance=1.8, labelangle=34,  style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+
+    8 [label=<8: <I>t</I>&lang;<I>o</I><SUB>0</SUB>, <I>o</I><SUB>1</SUB>, <I>o</I><SUB>2</SUB>, <I>o</I><SUB>3</SUB>&rang;>, shape=box, style="filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.5, width=1.65];
+    8 -> 1 [taillabel="0", labeldistance=1.8, labelangle=-34, style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    8 -> 5 [taillabel="1", labeldistance=1.7, labelangle=-11, style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    8 -> 1 [taillabel="2", labeldistance=1.7, labelangle=11,  style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+    8 -> 5 [taillabel="3", labeldistance=1.8, labelangle=34,  style=dashed, color="#4F46E5", fontcolor="#4F46E5"];
+
+    0 [label=<0: {pause}>, shape=none, margin=0.04];
+    1 [label=<1: {trickle}>, shape=none, margin=0.04];
+    5 [label=<5: {fast}>, shape=none, margin=0.04];
+
+    { rank=same; 0; 1; 5; }
+    0 -> 1 -> 5 [style=invis];
+  }
+
+  subgraph cluster_t0 {
+    label=<Template <I>T</I><SUB>1</SUB> (<I>t</I><SUB>0</SUB>)>;
+    style="rounded,filled,dashed";
+    fillcolor="#6366F110";
+    color="#4F46E5";
+    penwidth=1.0;
+    margin=14;
+
+    t0 [label=<<I>t</I>&lang;<I>o</I><SUB>0</SUB>, <I>o</I><SUB>1</SUB>, <I>o</I><SUB>2</SUB>, <I>o</I><SUB>3</SUB>&rang;>, shape=box, style="rounded,filled", fillcolor="#6366F130", color="#4F46E5", penwidth=1.4];
+    t0 -> 10 [style=dashed, color="#4F46E5"];
+    10 [label=<10: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    10 -> 2 [style=dotted];
+    10 -> 3 [style=solid];
+    2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    2 -> 11 [style=dotted];
+    2 -> 12 [style=solid];
+    11 [label=<11: {<I>o</I><SUB>0</SUB>}>, shape=none, margin=0.04];
+    12 [label=<12: {<I>o</I><SUB>1</SUB>}>, shape=none, margin=0.04];
+    3 [label=<3: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    3 -> 13 [style=dotted];
+    3 -> 14 [style=solid];
+    13 [label=<13: {<I>o</I><SUB>2</SUB>}>, shape=none, margin=0.04];
+    14 [label=<14: {<I>o</I><SUB>3</SUB>}>, shape=none, margin=0.04];
+
+    { rank=same; 11; 12; 13; 14; }
+    11 -> 12 -> 13 -> 14 [style=invis];
+  }
+}

@@ -7,6 +7,7 @@ from tdd_viz import (
 	TDDStyleConfig,
 	VariableSpec,
 	load_tree_from_json,
+	render_dot_to_svg,
 	render_dot_to_pdf,
 )
 from dataclasses import replace
@@ -411,17 +412,20 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 			cfg_plain = replace(base_cfg, highlight_dt_templates=False)
 			DTDotExporter(cfg_plain).export_from_tree(tree_root, f"{name}.dot")
 			render_dot_to_pdf(f"{name}.dot")
+			render_dot_to_svg(f"{name}.dot")
 
 		# 2. Highlighted Decision Tree -> Entropy_highlighted.pdf
 		if want_dt_hl:
 			cfg_hl = replace(base_cfg, highlight_dt_templates=True)
 			DTDotExporter(cfg_hl).export_from_tree(tree_root, f"{name}_highlighted.dot", tdd=tdd)
 			render_dot_to_pdf(f"{name}_highlighted.dot")
+			render_dot_to_svg(f"{name}_highlighted.dot")
 
 		# 3. Factored Template Decision Diagram -> Entropy_dd.pdf
 		if want_tdd:
 			tdd.to_dot(root, f"{dd_name}.dot", config=base_cfg)
 			render_dot_to_pdf(f"{dd_name}.dot")
+			render_dot_to_svg(f"{dd_name}.dot")
 	else:
 		outfile.write("-\n")
 		print(f"{exp_name} not found")
