@@ -79,7 +79,7 @@ class TDDStyleConfig:
     var_names: Optional[Union[Dict[int, Any], List[Any]]] = None  # Short labels & descriptions for x[i]
 
     # Variable legend box
-    show_legend: bool = True                     # Render variable description legend when descriptions exist
+    show_legend: bool = False                    # Render variable description legend only when explicitly enabled
     legend_position: str = "top-left"            # "top-left" | "top-right" | "none"
     legend_title: str = "Variables"              # Header title inside the legend box
     legend_fill: str = "#F8FAFC"                 # Subtle slate background for the legend box

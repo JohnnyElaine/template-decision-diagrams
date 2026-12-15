@@ -295,9 +295,9 @@ parser.add_argument('--label-style', choices=['math', 'code', 'dtcontrol'], defa
 parser.add_argument('--index-offset', type=int, default=None, help='Variable index offset (None = auto-detect 0-based vs 1-based)')
 parser.add_argument('--show-ids', action='store_true', help='Show internal node IDs in labels for debugging')
 parser.add_argument('--var-names', type=str, default=None, help='Comma-separated variable labels (or label:description) for x[0],x[1],...')
-parser.add_argument('--legend-pos', choices=['top-left', 'top-right', 'none'], default='top-left', help='Corner position for the variable legend box (default: top-left)')
+parser.add_argument('--legend', action='store_true', help='Show the variable description legend box (opt-in)')
+parser.add_argument('--legend-pos', choices=['top-left', 'top-right', 'none'], default=None, help='Corner position for the variable legend box (implies --legend unless set to none)')
 parser.add_argument('--legend-title', type=str, default='Variables', help='Header title inside the variable legend box')
-
 # Parse the arguments
 args = parser.parse_args()
 
@@ -393,13 +393,16 @@ for experiment in [e for e in experiments if len(e) > 2 and e[0] != "#"]:
 		elif args.tree_file and getattr(tree_root, "var_names", None):
 			var_names = tree_root.var_names
 
+		want_legend = (args.legend or args.legend_pos is not None) and args.legend_pos != "none"
+		legend_pos = (args.legend_pos or "top-left") if want_legend else "none"
+
 		base_cfg = TDDStyleConfig(
 		    label_style=args.label_style,
 		    var_index_offset=args.index_offset,
 		    show_node_ids=args.show_ids,
 		    var_names=var_names,
-		    show_legend=(args.legend_pos != "none"),
-		    legend_position=args.legend_pos,
+		    show_legend=want_legend,
+		    legend_position=legend_pos,
 		    legend_title=args.legend_title,
 		)
 
