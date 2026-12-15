@@ -1,0 +1,62 @@
+digraph G {
+  bgcolor="transparent";
+  ranksep=0.45;
+  nodesep=0.35;
+  node [fontname="Helvetica", fontsize=12, penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=10, color="#1E293B", penwidth=1.2];
+
+  subgraph cluster_dt {
+    label="Input DT (Cursor at 5)";
+    style="rounded,dashed";
+    color="#94A3B8";
+    __dt_entry__ [shape=point, width=0.01, height=0.01, style=invis];
+    __dt_entry__ -> dt_0 [arrowsize=0.8];
+    dt_0 [label=<0: <I>x</I><SUB>0</SUB> &le; 0.5>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_1 [label=<1: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#64748B"];
+    dt_3 [label=<3: {pause}>, shape=none, margin=0.04, fontcolor="#64748B"];
+    dt_4 [label=<4: {trickle}>, shape=none, margin=0.04, fontcolor="#64748B"];
+    dt_2 -> dt_3 [style=dotted];
+    dt_2 -> dt_4 [style=solid];
+    dt_5 [label=<5: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706", penwidth=2.0];
+    dt_6 [label=<6: {pause}>, shape=none, margin=0.04, fontcolor="#64748B"];
+    dt_7 [label=<7: {trickle}>, shape=none, margin=0.04, fontcolor="#64748B"];
+    dt_5 -> dt_6 [style=dotted];
+    dt_5 -> dt_7 [style=solid];
+    dt_1 -> dt_2 [style=dotted];
+    dt_1 -> dt_5 [style=solid];
+    dt_8 [label=<8: <I>x</I><SUB>1</SUB> &le; 20>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_9 [label=<9: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_10 [label=<10: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_11 [label=<11: {trickle}>, shape=none, margin=0.04];
+    dt_12 [label=<12: {trickle}>, shape=none, margin=0.04];
+    dt_10 -> dt_11 [style=dotted];
+    dt_10 -> dt_12 [style=solid];
+    dt_13 [label=<13: {fast}>, shape=none, margin=0.04];
+    dt_9 -> dt_10 [style=dotted];
+    dt_9 -> dt_13 [style=solid];
+    dt_14 [label=<14: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dt_15 [label=<15: {trickle}>, shape=none, margin=0.04];
+    dt_16 [label=<16: {fast}>, shape=none, margin=0.04];
+    dt_14 -> dt_15 [style=dotted];
+    dt_14 -> dt_16 [style=solid];
+    dt_8 -> dt_9 [style=dotted];
+    dt_8 -> dt_14 [style=solid];
+    dt_0 -> dt_1 [style=dotted];
+    dt_0 -> dt_8 [style=solid];
+  }
+
+  subgraph cluster_dd {
+    label="TDD State (node_store: {0..3})";
+    style="rounded,dashed";
+    color="#94A3B8";
+    dd_2 [label=<2: <I>x</I><SUB>1</SUB> &le; 80>, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#1E293B"];
+    dd_3 [label=<3: <I>x</I><SUB>2</SUB> &le; 45>, shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#D97706"];
+    dd_0 [label=<0: {pause}>, shape=none, margin=0.04];
+    dd_1 [label=<1: {trickle}>, shape=none, margin=0.04];
+    dd_2 -> dd_0 [style=dotted];
+    dd_2 -> dd_1 [style=solid];
+    dd_3 -> dd_0 [style=dotted];
+    dd_3 -> dd_1 [style=solid];
+  }
+}

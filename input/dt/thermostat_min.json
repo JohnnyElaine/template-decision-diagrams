@@ -1,0 +1,28 @@
+{
+  "actions": {
+    "off": "HVAC off",
+    "fan": "Circulation fan only",
+    "ac": "Active cooling"
+  },
+  "tree": {
+    "split": "x[0] <= 0.5",
+    "true": {
+      "split": "x[1] <= 22.0",
+      "true": {
+        "split": "x[2] <= 60.0",
+        "true": ["off"],
+        "false": ["fan"]
+      },
+      "false": ["off"]
+    },
+    "false": {
+      "split": "x[1] <= 22.0",
+      "true": {
+        "split": "x[2] <= 60.0",
+        "true": ["fan"],
+        "false": ["ac"]
+      },
+      "false": ["off"]
+    }
+  }
+}

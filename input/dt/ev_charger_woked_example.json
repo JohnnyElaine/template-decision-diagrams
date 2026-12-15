@@ -1,0 +1,40 @@
+{
+  "actions": {
+    "fast": "11 kW - Full-rate AC charging",
+    "trickle": "1.5 kW - Thermal/grid-safe trickle charging",
+    "pause": "0 kW - Charging paused"
+  },
+  "tree": {
+    "split": "x[0] <= 0.5",
+    "true": {
+      "split": "x[1] <= 20.0",
+      "true": {
+        "split": "x[2] <= 45.0",
+        "true": ["fast"],
+        "false": ["trickle"]
+      },
+      "false": {
+        "split": "x[1] <= 80.0",
+        "true": ["fast"],
+        "false": {
+          "split": "x[2] <= 45.0",
+          "true": ["trickle"],
+          "false": ["trickle"]
+        }
+      }
+    },
+    "false": {
+      "split": "x[1] <= 20.0",
+      "true": {
+        "split": "x[2] <= 45.0",
+        "true": ["trickle"],
+        "false": ["pause"]
+      },
+      "false": {
+        "split": "x[1] <= 80.0",
+        "true": ["trickle"],
+        "false": ["pause"]
+      }
+    }
+  }
+}

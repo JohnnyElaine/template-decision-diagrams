@@ -68,11 +68,17 @@ uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot
 
 
 ### Create DT/DTT(Highlighted)/TDD from JSON 
+Introduction to TDD
 ```
 uv run tdd.py --tree-file agv_speed_controller.json --iso 0 --slides
 ```
+Full worked example
+```
+uv run tdd.py --tree-file input/dt/thermostat.json --iso 0 --slides --show-ids
+```
 
-### Conceptual Figures for slides\
+
+### Conceptual Figures for slides
 SVG
 ```
 dot -Tsvg intro_roadmap.dot -o intro_roadmap.svg

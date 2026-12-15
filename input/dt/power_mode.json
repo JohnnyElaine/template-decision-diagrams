@@ -1,0 +1,57 @@
+{
+  "actions": {
+    "idle": "0 W - Standby",
+    "low": "15 W - Eco throttle",
+    "high": "45 W - Standard output",
+    "max": "90 W - Full boost"
+  },
+  "tree": {
+    "split": "x[0] <= 0.5",
+    "true": {
+      "split": "x[1] <= 10.0",
+      "true": {
+        "split": "x[2] <= 5.0",
+        "true": ["idle"],
+        "false": ["low"]
+      },
+      "false": {
+        "split": "x[2] <= 20.0",
+        "true": ["low"],
+        "false": {
+          "split": "x[2] <= 30.0",
+          "true": ["high"],
+          "false": ["high"]
+        }
+      }
+    },
+    "false": {
+      "split": "x[1] <= 10.0",
+      "true": {
+        "split": "x[2] <= 5.0",
+        "true": ["low"],
+        "false": ["high"]
+      },
+      "false": {
+        "split": "x[2] <= 20.0",
+        "true": ["high"],
+        "false": {
+          "split": "x[2] <= 25.0",
+          "true": {
+            "split": "x[3] <= 1.0",
+            "true": ["high"],
+            "false": ["max"]
+          },
+          "false": {
+            "split": "x[2] <= 35.0",
+            "true": {
+              "split": "x[3] <= 1.0",
+              "true": ["high"],
+              "false": ["max"]
+            },
+            "false": ["max"]
+          }
+        }
+      }
+    }
+  }
+}
