@@ -113,16 +113,7 @@ Ship analogy: Captain (Meta Controller) makes high level decisions, while crew m
 The crew than relays important information back to the captain, which makes him adjust his decisions. This is called a self-adaptive system.
 
 # Chapter 3: Technicalities
-### How do we actually convert DT -> TDD (1)
-Problem: Refactoring DT into an optimal TDD is an NP-Hard problem.
-So we rely on 2 Greedy Algorithms.
-1. DT -> reduced DD
-Paper implement a naive heuristic:
-iteratively: Factor out largest possible sub-tree
-stop if there are no more duplicates to factor out.
-
 ### How do we actually convert DT -> TDD (2)
-#### step-by-step explanation:
 #### Phase 1
 DT -> reduced DD. (Reduced DD: A DD that cannot be reduced further, i.e. without redundancy)
 
@@ -132,6 +123,8 @@ This is done using Post order Tree Traversal.
 2. Perform a Post order Tree Traversal. (Post Order Traversal (1) left subtree, (2) right subtree, (3) node itself)
 
 #### Phase 2
+
+### step-by-step explanation, multiple slides
 
 ### Benchmark Results
 Image: benchmarks_table.dot

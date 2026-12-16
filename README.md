@@ -46,59 +46,62 @@ Results are printed and written in a file `results_*_experiments.txt` with *
 standing for the dataset name.
 
 ## Command Options
-The python script supports the following options
+The Python script (`dtcontrol/tdd.py`) supports the following options:
 - `--dataset experiment`: load the experiment(s):
-    - if `experiment` is a prefix of a dtControl experiment, this is run
-    - if `experiment` is a filename, all the prefixes are executed in a row
-- `--iso K`: factor out templates that gain at least `K` savings in the inner nodes measure
-- `--dtdot`: exports a dot file of the dtControl learnt DT,
-    translates it towards a pdf and opens it (requires `graphviz`)
-- `--tdddot`: exports a dot file of the resulting hierarchical DD (with templates),
-    translates it towards a pdf and opens it (requires `graphviz`)
+  - if `experiment` is a prefix of a dtControl experiment, that experiment is run
+  - if `experiment` is a filename, all listed prefixes are executed in a row
+- `--tree-file path`: load a custom decision tree from a JSON file (e.g., `input/dt/agv_speed_controller.json`) instead of a dtControl benchmark dataset
+- `--iso K`: factor out templates that achieve at least `K` savings in the inner-node count measure
+- `--dtdot`: export a `.dot` file of the dtControl-learned DT, render it to PDF, and open it (requires `graphviz`)
+- `--dtdot-hl`: export a `.dot` file of the DT with isomorphic template subtrees highlighted, render it to PDF, and open it (requires `graphviz`)
+- `--tdddot`: export a `.dot` file of the resulting hierarchical Template DD, render it to PDF, and open it (requires `graphviz`)
+- `--slides`: generate presentation-ready figures (DT, highlighted DT, and TDD) from the input tree
+- `--legend`: include a legend explaining node types, edge styles, and color coding in generated figures
+- `--show-ids`: display internal node IDs on diagram nodes (useful for step-by-step walkthroughs and debugging)
 
-# How to use for presentatioin
-All 3 PDF files for mer30 experiment
-```
-uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
-```
-DT for the rectangle-tireworld.11 experiment
-```
-uv run python tdd.py --dataset rectangle-tireworld.11 --iso 0 --dtdot
-```
+## How to Use for Presentation
 
-
-### Create DT/DTT(Highlighted)/TDD from JSON 
-Introduction to TDD
-```
-uv run tdd.py --tree-file input/dt/agv_speed_controller.json --iso 0 --slides
+### Export Benchmark Diagrams as PDFs
+Generate all 3 PDF files (DT, highlighted DT, and TDD) for the `triangle-tireworld.9` experiment:
+```bash
+uv run python dtcontrol/tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
 
-Meta Controller
-```
-uv run tdd.py --tree-file input/dt/agv_meta_controller.json --iso 0 --slides --legend
+Generate the DT PDF for the `rectangle-tireworld.11` experiment:
+```bash
+uv run python dtcontrol/tdd.py --dataset rectangle-tireworld.11 --iso 0 --dtdot
 ```
 
-Worked Example (Redundant to .dot files in /worked_example)
+### Create DT / Highlighted DT / TDD Slides from JSON
+Introduction to TDD:
+```bash
+uv run python dtcontrol/tdd.py --tree-file input/dt/agv_speed_controller.json --iso 0 --slides
 ```
-uv run tdd.py --tree-file input/dt/ev_charger_woked_example.json --iso 0 --slides --show-ids
+
+Meta Controller:
+```bash
+uv run python dtcontrol/tdd.py --tree-file input/dt/agv_meta_controller.json --iso 0 --slides --legend
 ```
-### Conceptual Figures for slides
-SVG
+
+Worked Example (corresponds to the `.dot` files in `input/other/worked_example/`):
+```bash
+uv run python dtcontrol/tdd.py --tree-file input/dt/ev_charger_woked_example.json --iso 0 --slides --show-ids
 ```
+
+### Conceptual Figures for Slides
+Render a single `.dot` file to SVG or PDF:
+```bash
 dot -Tsvg intro_roadmap.dot -o intro_roadmap.svg
-```
-PDF
-```
 dot -Tpdf intro_roadmap.dot -o intro_roadmap.pdf
 ```
 
-#### Generate all at the same time
-svg
+Render all conceptual figures to SVG at once:
+```bash
+bash input/other/render_all_svg.sh
 ```
-input/other/render_all_svg.sh
-```
-### Full Step-by-Step worked example
-svg
-```
-input/other/worked_example/render_all_svg.sh
+
+### Full Step-by-Step Worked Example
+Render all step-by-step worked-example figures to SVG:
+```bash
+bash input/other/worked_example/render_all_svg.sh
 ```
