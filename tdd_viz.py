@@ -364,11 +364,13 @@ class TDDDotExporter:
             lines.append(legend_stmt)
 
         # Fallback top-rank alignment if compiled directly with `dot` without render_dot_to_pdf()
+        # Skip template headers when wrapped in clusters so dot doesn't break cluster borders.
         top_peers: List[str] = []
         if legend_stmt and self.cfg.legend_position == "top-left":
             top_peers.append("__legend__")
         top_peers.append(str(root.id))
-        top_peers.extend(template_headers)
+        if not self.cfg.wrap_template_clusters:
+            top_peers.extend(template_headers)
         if legend_stmt and self.cfg.legend_position == "top-right":
             top_peers.append("__legend__")
         if len(top_peers) > 1:
@@ -376,7 +378,11 @@ class TDDDotExporter:
             if legend_stmt and self.cfg.legend_position == "top-left":
                 lines.append(f"  __legend__ -> {root.id} [style=invis];")
             elif legend_stmt and self.cfg.legend_position == "top-right":
-                right_anchor = template_headers[-1] if template_headers else str(root.id)
+                right_anchor = (
+                    template_headers[-1]
+                    if (template_headers and not self.cfg.wrap_template_clusters)
+                    else str(root.id)
+                )
                 lines.append(f"  {right_anchor} -> __legend__ [style=invis];")
 
         lines.append("}")
