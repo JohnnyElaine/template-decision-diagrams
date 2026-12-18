@@ -61,6 +61,9 @@ Then simply call the function multiple times.
 Function definition --> Template
 Function call --> Box Node
 # Chapter 2: Seeing it in action
+Example that shows of two major points:
+1. Basic refactor DT -> TDD
+2. One ugly, unfactorable corner that a tree handles poorly --> solved via underspecification
 ### Example: Scenario
 Image1: agv_scenario.dot
 Image2 (AGV): https://www.motiontech.co.uk/_next/image?url=https%3A%2F%2Fproduction-motion-static.ams3.cdn.digitaloceanspaces.com%2FAGV_Forklift_Transporting_Pallets_in_a_Warehouse_d7f290b729.png&w=3840&q=85
@@ -70,17 +73,17 @@ The warehouse robot transports and sorts packages.
 Evaluate Requirement: Robot does not drive into people.
 
 ### Example: DT
-Image: agv_speed_controller/Entropy.svg
+Image: robot_vacuum_cleaner/tdd.py Entropy.svg
 
-**Context:** Explain generally how these DT operates. Give an example of a branch.
+**Context:** Walk one path from root to leaf. Point out two things quietly (or save the second for Slide 5): the tree repeats the same safety logic, and one branch is noticeably clumsier than the rest.
 
 ### Example: DT (Highlighted)
-Image: agv_speed_controller/Entropy_highlighted.svg
+Image: robot_vacuum_cleaner/tdd.py Entropy_highlighted.svg
 
 **Context:** Identifying duplicate structures.
 
 ### Example: DT (Highlighted), What about standard DD?
-Image:  *agv_speed_controller/Entropy_highlighted.svg with failing branches highlighted*
+Image:  *robot_vacuum_cleaner/tdd.py Entropy_highlighted.svg with failing branches highlighted*
 
 **Context:**
 Standard DD: Merge subtrees only when they are 100% identical—same predicates and same leaf actions.
@@ -92,27 +95,101 @@ Why They Fail Here:
     Branch 2 ends in (stop, medium, battery_check)
     
 ### Example: TDD
-Image: agv_speed_controller/Entropy_dd.svg
+Image: robot_vacuum_cleaner/tdd.py Entropy_dd.svg
 
 **Context:** The resulting TDD.
 This template feature is called *underspecification*. The template leaves the result open to the caller, thus we can extract the duplicate
 sub-trees.
 
-### Who decides the mode of the AGV?
-The Meta Control System (A Controller that controls controllers).
-*Figure 2 from paper*
-* **Managing Subsystem:** Chooses the AGV's active **mode**
-* **Managed Subsystem:** Executes low-level **speed & safety** control
-* **Feedback Loop:** Monitors status --> adapts mode dynamically
-* **Self-Adaptive System:** Controller & Meta-Controller influence each other.
+### Going Further — Underspecification & Black-Box Templates
+TODO: refactor a part of the sub-tree that couldnt bee refactored automatically and leave the box node underspecified.
+input/other/robot_vacuum_cleaner_underspecification.dot
 
-**Context:** You might have noticed that the Controller changes its decision based on the mode it is currently in.
-But the question arises, who decides the current active mode? --> The Meta Control System, i.e. a Controller that controls another controller.
+Here is an inspiration:
+```
+Legend:  |  = True (predicate holds)     :  = False (predicate fails)
+         +---+  = predicate node or defined template call
+         + - +  = open box (underspecified interface)
 
-Ship analogy: Captain (Meta Controller) makes high level decisions, while crew members (Managed Controller) concentrates on a single task).
-The crew than relays important information back to the captain, which makes him adjust his decisions. This is called a self-adaptive system.
+MAIN DIAGRAM (T0)
+==========================================================================
 
+                        +-------------------+
+                    --->| cliff_dist <= 0.1 |
+                        +----+---------+----+
+                       F     :         |     T
+                             v         +------------------------+
+                    +-------------------+                       |
+                    | noise_limit <= 50 |                       |
+                    +----+---------+----+                       |
+               F (Day)   :         |   T (Quiet)                |
+                         v         v                            |
+             +----------------+   +----------------+            |
+             | t<o0,o1,o2,o3> |   | t<o0,o1,o2,o3> |            |
+             +----------------+   +----------------+            |
+               |  o0: (box)         |  o0: {eco}    (shared)    |
+               |  o1: {medium}      |  o1: {slow}   (shared)    |
+               |  o2: {slow}        |  o2: {crawl}              |
+               |  o3: {stop}        |  o3: {stop}   <-- shared -+
+               |
+               v  (o0 -> open box)
+   + - - - - - - - - - - - - - - - - +
+   : energy_policy <eco, fast, dock> :   <- Click 1: leave empty!
+   + - - - - - - - - - - - - - - - - +      Safety holds for ANY body.
+        :            :            :
+   eco  v      fast  v      dock  v
+      {eco}       {fast}       {dock}
+    (shared)
+
+
+TEMPLATE DEFINITION (t)
+==========================================================================
+
+                        +----------------------+
+             t -------> | obstacle_dist <= 0.5 |
+                        +----+------------+----+
+                       F     :            |     T
+                 +-----------+            +-----------+
+                 v                                    v
+     +----------------------+              +----------------------+
+     | obstacle_dist <= 1.0 |              | obstacle_dist <= 0.2 |
+     +----+------------+----+              +----+------------+----+
+    F     :            |     T            F     :            |     T
+          v            v                        v            v
+        {o0}         {o1}                     {o2}         {o3}
+      (> 1.0 m)   (0.5-1.0 m)              (0.2-0.5 m)   (<= 0.2 m)
+
+
+CLICK 2: POSSIBLE IMPLEMENTATIONS FOR energy_policy<eco, fast, dock>
+==========================================================================
+
+  (A) Original DT (from JSON)          (B) Non-DD: A* Energy-to-Dock
+  +-------------------------------+    +---------------------------------+
+  |       battery <= 20           |    | Inputs: pose, map, battery,     |
+  |       /             \         |    |         dirt_level              |
+  |   F  :               |  T     |    |                                 |
+  |      v               v        |    | 1. A* shortest path to dock     |
+  | dirt_level <= 0.5  {dock}     |    | 2. Est. cost E_dock (+ margin)  |
+  |    /         \                |    | 3. If battery <= E_dock: {dock} |
+  | F :           | T             |    |    Else if dirt > 0.5:   {fast} |
+  |   v           v               |    |    Else:                 {eco}  |
+  | {fast}      {eco}             |    |                                 |
+  |                               |    | -> Fixed 20% ignores distance;  |
+  | (static 20% cutoff)           |    |    A* adapts to charger dist.   |
+  +-------------------------------+    +---------------------------------+
+```
+
+
+**Context:** One part of the example couldnt automatically be extracted into a template, we can upgrade its logic using underspecification. So instead we extract it into a template, but the template does not contain DT logic, the templates does a small a* check in order to decide if it has to return to the charing station, go into eco mode, or continue as normal.
+
+### Example for the underspecification
+
+**Context:** Now we can show that the template can theoretically hold anything, as long as the inputs & outputs match.
+So we provide an example
 # Chapter 3: Technicalities
+**Manual Concept vs. Automated Tool"** We have just seen the concept in action. But how do we automate the process of
+converting DT --> TDD?
+
 ### How do we actually convert DT -> TDD (2)
 #### Phase 1
 DT -> reduced DD. (Reduced DD: A DD that cannot be reduced further, i.e. without redundancy)
@@ -169,5 +246,6 @@ Ultimately explainability is also heavily subjective. So this is another area wh
 3. We tried turning Controllers into DT.
 4. Large DT are still not explainable.
 5. So now we improve upon the concept of DD by turning a DT -> TDD
+6. Perhaps the underspecification is the real deciding factor here.
 
 ### Discussion

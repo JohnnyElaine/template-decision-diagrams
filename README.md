@@ -31,15 +31,15 @@ experiments usually running within seconds, the second part those that take
 longer (minutes to hours).
 - For all experiments that run within less than 20 seconds, run
     ```
-    uv run python dtcontrol/tdd.py --iso 0 --dataset small_experiments.txt
+    uv run python tdd.py --iso 0 --dataset small_experiments.txt
     ```
 - For experiments that take more than 3 minutes, run
     ```
-    uv run python dtcontrol/tdd.py --iso 0 --dataset large_experiments.txt
+    uv run python tdd.py --iso 0 --dataset large_experiments.txt
     ```
 - For single experiments, such as `10rooms`, run    
     ```
-    uv run python dtcontrol/tdd.py --iso 0 --dataset 10rooms
+    uv run python tdd.py --iso 0 --dataset 10rooms
     ```
 
 Results are printed and written in a file `results_*_experiments.txt` with *
@@ -64,29 +64,25 @@ The Python script (`dtcontrol/tdd.py`) supports the following options:
 ### Export Benchmark Diagrams as PDFs
 Generate all 3 PDF files (DT, highlighted DT, and TDD) for the `triangle-tireworld.9` experiment:
 ```bash
-uv run python dtcontrol/tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
+uv run python tdd.py --dataset triangle-tireworld.9 --iso 0 --dtdot --dtdot-hl --tdddot
 ```
 
 Generate the DT PDF for the `rectangle-tireworld.11` experiment:
 ```bash
-uv run python dtcontrol/tdd.py --dataset rectangle-tireworld.11 --iso 0 --dtdot
+uv run python tdd.py --dataset rectangle-tireworld.11 --iso 0 --dtdot
 ```
 
 ### Create DT / Highlighted DT / TDD Slides from JSON
 Introduction to TDD:
 ```bash
-uv run python dtcontrol/tdd.py --tree-file input/dt/agv_speed_controller.json --iso 0 --slides
-```
-
-Meta Controller:
-```bash
-uv run python dtcontrol/tdd.py --tree-file input/dt/agv_meta_controller.json --iso 0 --slides --legend
+uv run python tdd.py --tree-file input/dt/robot_vacuum_cleaner.json --iso 0 --slides
 ```
 
 Worked Example (corresponds to the `.dot` files in `input/other/worked_example/`):
 ```bash
-uv run python dtcontrol/tdd.py --tree-file input/dt/ev_charger_woked_example.json --iso 0 --slides --show-ids
+uv run python tdd.py --tree-file input/dt/ev_charger_woked_example.json --iso 0 --slides --show-ids
 ```
+Not needed for presentation, but should acts as a baseline.
 
 ### Conceptual Figures for Slides
 Render a single `.dot` file to SVG or PDF:

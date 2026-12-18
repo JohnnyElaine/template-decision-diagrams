@@ -1,0 +1,97 @@
+{
+  "description": "Robot Vacuum Speed & Safety Controller - Coherent two-part TDD example: (1) automatic extraction of a shared 4-band obstacle-avoidance template across quiet vs. daytime noise limits, and (2) an open-ended clear-floor energy/docking subtree ideal for illustrating open-box underspecification.",
+  "variables": {
+    "x[0]": {
+      "label": "cliff_dist",
+      "description": "downward IR sensor distance to nearest stair/drop-off (m)"
+    },
+    "x[1]": {
+      "label": "noise_limit",
+      "description": "active room noise limit (dB; <= 50 = quiet/night, > 50 = daytime)"
+    },
+    "x[2]": {
+      "label": "obstacle_dist",
+      "description": "forward LiDAR distance to nearest obstacle, wall, or pet (m)"
+    },
+    "x[3]": {
+      "label": "battery",
+      "description": "remaining battery charge (%)"
+    },
+    "x[4]": {
+      "label": "dirt_level",
+      "description": "normalized optical dirt sensor reading (0.0 = clean, 1.0 = heavy)"
+    }
+  },
+  "actions": {
+    "stop": "0.0 m/s \u2014 Immediate safety halt at stair edges (cliff_dist <= 0.1 m) or very close obstacles (obstacle_dist <= 0.2 m).",
+    "crawl": "0.15 m/s \u2014 Ultra-quiet cautious creep near obstacles (0.2-0.5 m) under quiet noise limits.",
+    "slow": "0.3 m/s \u2014 Reduced cautious speed near obstacles (0.5-1.0 m in quiet mode; 0.2-0.5 m in daytime).",
+    "medium": "0.6 m/s \u2014 Moderate approach speed near daytime obstacles (0.5-1.0 m).",
+    "eco": "0.5 m/s \u2014 Low-power, quiet cleaning speed on clear floor (> 1.0 m).",
+    "fast": "1.0 m/s \u2014 Full cleaning speed on clear, dirty floor (> 1.0 m) during daytime with sufficient battery.",
+    "dock": "Return to charging station when battery <= 20%."
+  },
+  "tree": {
+    "split": "x[0] <= 0.1",
+    "true": [
+      "stop"
+    ],
+    "false": {
+      "split": "x[1] <= 50.0",
+      "true": {
+        "split": "x[2] <= 0.5",
+        "true": {
+          "split": "x[2] <= 0.2",
+          "true": [
+            "stop"
+          ],
+          "false": [
+            "crawl"
+          ]
+        },
+        "false": {
+          "split": "x[2] <= 1.0",
+          "true": [
+            "slow"
+          ],
+          "false": [
+            "eco"
+          ]
+        }
+      },
+      "false": {
+        "split": "x[2] <= 0.5",
+        "true": {
+          "split": "x[2] <= 0.2",
+          "true": [
+            "stop"
+          ],
+          "false": [
+            "slow"
+          ]
+        },
+        "false": {
+          "split": "x[2] <= 1.0",
+          "true": [
+            "medium"
+          ],
+          "false": {
+            "split": "x[3] <= 20.0",
+            "true": [
+              "dock"
+            ],
+            "false": {
+              "split": "x[4] <= 0.5",
+              "true": [
+                "eco"
+              ],
+              "false": [
+                "fast"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
